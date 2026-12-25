@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cipher Workbench</title>
+<meta name="claude:search" content="An interactive cipher learning tool. Encrypt and decrypt text with historical ciphers such as Caesar, Vigenère, Playfair and rail fence, chain steps into a custom algorithm, and watch each character being encoded step by step.">
+<style>
+:root{--bg:#f3f4f8;--card:#fff;--ink:#1b2030;--mute:#616a80;--line:#e2e5ee;--acc:#4f46e5;--on:#fff;--soft:#eeedfd;--hi:#ffd66b;--hi2:#8fe0ae}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1117;--card:#181b24;--ink:#eceef5;--mute:#98a0b5;--line:#2b3040;--acc:#9b95ff;--on:#12131a;--soft:#25244a;--hi:#8a6400;--hi2:#1d6b41}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,sans-serif}
+.wrap{max-width:1100px;margin:auto;padding:20px 16px 40px}h1{margin:0;font-size:1.6rem;letter-spacing:-.02em}h2{margin:0 0 12px;font-size:1.05rem}
+.mute{color:var(--mute);font-size:.88rem}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+button{cursor:pointer}button:hover:not(:disabled){border-color:var(--acc)}button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.primary{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.layout{display:grid;grid-template-columns:240px minmax(0,1fr);gap:20px;margin-top:18px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px;box-shadow:0 1px 3px #0000000d}
+@media (max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🔐 Cipher Workbench</h1>
+<div class="mute">① Pick a cipher &nbsp;→&nbsp; ② Type a message &nbsp;→&nbsp; ③ Watch how it’s encoded</div>
+<div class="layout">
+
+<style>
+nav h3{margin:12px 0 4px;font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}nav h3:first-child{margin-top:0}
+nav button{display:block;width:100%;text-align:left;border-color:transparent;background:none;padding:6px 10px}
+nav button small{display:block;color:var(--mute);font-size:.76rem;line-height:1.3}
+nav button.on{background:var(--soft);border-color:var(--acc);font-weight:600}
+@media (max-width:760px){nav{display:grid;grid-template-columns:1fr 1fr;gap:4px}nav h3{grid-column:1/-1}nav button small{display:none}nav button{border-color:var(--line)}}
+</style>
+<nav class="card" id="presets" aria-label="Ciphers"></nav>
+
+<main>
+<section class="card">
+<style>
+#about{margin:0 0 12px}.step{margin:8px 0}.step.boxed{border:1px solid var(--line);border-radius:12px;padding:10px}
+.step label{display:flex;flex-direction:column;gap:3px;font-size:.8rem;color:var(--mute);flex:0 1 220px}.step label.wide{flex:1 1 100%}.step input,.step select{color:var(--ink);font-family:ui-monospace,monospace}
+details summary{cursor:pointer;color:var(--acc);font-weight:600;margin-top:10px}
+</style>
+<p id="about"></p>
+<div id="steps"></div>
+<button id="reset">↺ Reset settings</button>
+<details id="builder"><summary>＋ Build your own: chain more steps</summary>
+<p class="mute">Encrypting runs the steps top to bottom. Decrypting undoes them bottom to top. Up to six steps.</p>
+<div class="row"><select id="addType" aria-label="Step type"></select><button id="add">Add step</button></div>
+</details>
+</section>
+
+<section class="card">
+<style>
+.seg{display:inline-flex;background:var(--bg);border-radius:12px;padding:3px}.seg button{border:0;background:none}.seg button.on{background:var(--acc);color:var(--on);font-weight:600}
+.io{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}.io label{font-size:.8rem;color:var(--mute);font-weight:600}
+.io textarea{width:100%;color:var(--ink);font-weight:400;font-family:ui-monospace,monospace;font-size:1.05rem;resize:vertical}#output{background:var(--soft)}
+@media (max-width:600px){.io{grid-template-columns:1fr}}
+</style>
+<div class="seg"><button id="enc" class="on">🔒 Encrypt</button><button id="dec">🔓 Decrypt</button></div>
+<div class="io">
+<label><span id="inLabel">Your message</span><textarea id="input" rows="4" maxlength="300" placeholder="Type something secret…"></textarea></label>
+<label><span id="outLabel">Encrypted result</span><textarea id="output" rows="4" readonly></textarea></label>
+</div>
+<div class="row"><button id="copy">Copy result</button><button id="swap">⇄ Test it: reverse the result</button></div>
+<div id="warn" role="status"></div>
+</section>
+
+<section class="card">
+<style>
+.big{display:flex;justify-content:center;align-items:center;gap:18px;font:700 2.2rem ui-monospace,monospace;margin:14px 0 6px}
+.big b{min-width:64px;padding:4px 12px;border-radius:12px;background:var(--hi);text-align:center}.big b+span+b{background:var(--hi2)}.big span{color:var(--mute);font-size:1.4rem}
+.math{background:var(--soft);border-radius:12px;padding:12px;text-align:center;margin:8px 0}
+.tape{display:flex;flex-wrap:wrap;gap:3px;font-family:ui-monospace,monospace;margin:2px 0 10px;min-height:28px}
+.tape span{min-width:1.7em;text-align:center;border:1px solid var(--line);border-radius:6px;white-space:pre;padding:1px 2px}#tin span{cursor:pointer}
+.stage{overflow-x:auto;text-align:center}table.g{display:inline-table;border-collapse:separate;border-spacing:2px;font-family:ui-monospace,monospace}
+table.g td,table.g th{border:1px solid var(--line);border-radius:5px;min-width:22px;height:28px;text-align:center;padding:0 3px}table.g th{color:var(--mute);font-weight:400;border:0}
+td.a,span.a{background:var(--hi)}td.b,span.b{background:var(--hi2)}
+#scrub{width:100%;accent-color:var(--acc);padding:0;margin:10px 0}
+</style>
+<h2>See how it works</h2>
+<select id="which" aria-label="Which step to view" hidden></select>
+<div class="row" style="justify-content:center;margin-top:8px"><button id="prev">◀ Back</button><button id="play" class="primary">▶ Play</button><button id="next">Next ▶</button><select id="speed" aria-label="Speed"><option value="1600">Slow</option><option value="900" selected>Normal</option><option value="350">Fast</option></select></div>
+<input id="scrub" type="range" min="0" value="0" aria-label="Position">
+<div class="mute" style="text-align:center"><span id="count"></span> · tap any input letter to jump to it</div>
+<div class="big" id="big"></div>
+<div class="math" id="explain"></div>
+<div class="stage" id="visual"></div>
+<div class="mute">Input</div><div class="tape" id="tin"></div>
+<div class="mute">Output so far</div><div class="tape" id="tout"></div>
+</section>
+
+<details class="card" style="padding-top:8px">
+<style>.freq{display:grid;grid-template-columns:repeat(26,1fr);gap:2px;align-items:end;height:80px}.freq div{background:var(--acc);border-radius:3px 3px 0 0}.ax{display:grid;grid-template-columns:repeat(26,1fr);gap:2px;text-align:center;font-size:.65rem;color:var(--mute)}</style>
+<summary>📊 Could someone break it? Compare letter frequencies</summary>
+<p class="mute">Codebreakers count letters. Simple substitution only moves the bars around, Vigenère-style ciphers flatten them, and transposition leaves them unchanged. Try a long message.</p>
+<div id="freq"></div>
+</details>
+</main>
+</div>
+</div>
+<script>
+const A='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const mod=(n,m=26)=>((n%m)+m)%m;
+const isL=c=>c.length===1&&A.includes(c);
+const letters=s=>s.toUpperCase().replace(/[^A-Z]/g,'');
+const alnum=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,'');
+const keyAlpha=(k,base=A)=>[...new Set([...letters(k),...base])].filter(c=>base.includes(c)).join('');
+const need=(ok,msg)=>{if(!ok)throw new Error(msg)};
+const show=c=>c===' '?'␣':c;
+
+/* Visual helpers */
+const strip=(top,bot,i,j,l1,l2)=>`<table class="g"><tr><th>${l1}</th>${[...top].map((c,n)=>`<td class="${n===i?'a':''}">${c}</td>`).join('')}</tr><tr><th>${l2}</th>${[...bot].map((c,n)=>`<td class="${n===j?'b':''}">${c}</td>`).join('')}</tr></table>`;
+const grid=(rows,cls=()=>'',head)=>`<table class="g">${head?'<tr>'+head.map(h=>`<th>${h}</th>`).join('')+'</tr>':''}${rows.map((r,y)=>'<tr>'+r.map((c,x)=>`<td class="${cls(y,x)}">${c??''}</td>`).join('')+'</tr>').join('')}</table>`;
+const frame=(hl,out,text,vis)=>({hl,out,text,vis});
+
+/* Letter-by-letter engine: non-letters pass through unchanged */
+function perLetter(text,fn){
+  let out='',i=0;const frames=[];
+  [...text].forEach((c,p)=>{
+    if(!isL(c)){out+=c;frames.push(frame([p],out,`“${esc(show(c))}” is not a letter, so it passes through unchanged.`,''));return}
+    const r=fn(A.indexOf(c),i++,c);out+=r.c;frames.push(frame([p],out,r.text,r.vis));
+  });
+  return{out,frames};
+}
+const shiftFrame=(x,s,c,dec,extra='')=>{const y=mod(dec?x-s:x+s);return{c:A[y],text:`${extra}${c} is number ${x}. (${x} ${dec?'−':'+'} ${s}) mod 26 = <b>${y}</b> → <b>${A[y]}</b>`,vis:strip(A,A,x,y,'in','out')}};
+
+const TYPES={
+caesar:{name:'Caesar shift',params:{shift:['Shift',3]},run:(t,p,d)=>{const s=Number(p.shift);need(Number.isInteger(s),'Shift must be a whole number.');return perLetter(t,(x,i,c)=>shiftFrame(x,mod(s),c,d))}},
+atbash:{name:'Atbash (mirror alphabet)',params:{},run:t=>perLetter(t,(x,i,c)=>{const r=[...A].reverse().join('');return{c:r[x],text:`${c} is at position ${x}; its mirror is position 25 − ${x} = ${25-x} → <b>${r[x]}</b>`,vis:strip(A,r,x,x,'in','out')}})},
+subst:{name:'Substitution alphabet',params:{key:['Keyword or full 26-letter alphabet','ZEBRAS','wide']},run:(t,p,d)=>{const m=keyAlpha(p.key);return perLetter(t,(x,i,c)=>{const n=d?m.indexOf(c):x,o=d?A[n]:m[n];return{c:o,text:`Look up ${c} in the ${d?'cipher':'plain'} row and read the ${d?'plain':'cipher'} row → <b>${o}</b>`,vis:strip(A,m,n,n,'plain','cipher')}})}},
+affine:{name:'Affine (a·x + b)',params:{a:['a (multiplier)',5],b:['b (shift)',8]},run:(t,p,d)=>{const a=mod(Number(p.a)),b=mod(Number(p.b));need(Number.isInteger(a)&&Number.isInteger(b),'a and b must be whole numbers.');const inv=[...Array(26).keys()].find(n=>mod(a*n)===1);need(inv!==undefined,'“a” must share no factor with 26 (use 1,3,5,7,9,11,15,17,19,21,23,25), otherwise two letters would encode to the same one.');const map=[...A].map((_,x)=>A[mod(a*x+b)]).join('');return perLetter(t,(x,i,c)=>{const y=d?mod(inv*(x-b)):mod(a*x+b);return{c:A[y],text:`${c} = ${x}. ${d?`${inv} × (${x} − ${b}) mod 26 (${inv} undoes multiplying by ${a})`:`(${a} × ${x} + ${b}) mod 26`} = <b>${y}</b> → <b>${A[y]}</b>`,vis:strip(A,map,d?y:x,d?y:x,'plain','cipher')}})}},
+vigenere:{name:'Vigenère (keyword shifts)',params:{key:['Keyword','LEMON'],mode:['Variant','vigenere','select',[['vigenere','Vigenère'],['beaufort','Beaufort'],['autokey','Autokey']]]},run:(t,p,d)=>{const k=letters(p.key);need(k,'Enter a keyword containing letters.');const auto=[...k];return perLetter(t,(x,i,c)=>{
+  if(p.mode==='beaufort'){const s=A.indexOf(k[i%k.length]),y=mod(s-x);return{c:A[y],text:`Key letter ${A[s]} = ${s}. (${s} − ${x}) mod 26 = ${y} → <b>${A[y]}</b>. Beaufort is its own inverse.`,vis:strip(A,A,x,y,'in','out')}}
+  const kc=p.mode==='autokey'?auto[i]:k[i%k.length],s=A.indexOf(kc);const r=shiftFrame(x,s,c,d,`Key letter for this position is <b>${kc}</b> (shift ${s}). `);if(p.mode==='autokey')auto.push(d?r.c:c);return r})}},
+formula:{name:'Your own formula',params:{f:['New letter number = (formula using x, i, k) mod 26','x + k + i*i','wide'],k:['k (your constant)',3]},run:(t,p,d)=>{const f=compile(p.f),k=Number(p.k);need(Number.isFinite(k),'k must be a number.');return perLetter(t,(x,i,c)=>{
+  const table=[...Array(26).keys()].map(v=>{const r=f(v,i,k);need(Number.isSafeInteger(r),'The formula produced a number that is too large or undefined (check for division by zero).');return mod(r)});
+  const map=table.map(v=>A[v]).join('');let y;
+  if(d){const hits=table.flatMap((v,n)=>v===x?[n]:[]);need(hits.length===1,`Can't decrypt: at position i=${i}, ${hits.length?hits.map(n=>A[n]).join(' and ')+' all encrypt to '+c:'nothing encrypts to '+c}. A reversible cipher needs every letter to map to a different letter.`);y=hits[0]}else y=table[x];
+  const clash=new Set(table).size<26?'<br><b>Warning:</b> here two different letters give the same result, so this can’t be decrypted reliably.':'';
+  return{c:A[y],text:`Position i = ${i}, k = ${k}. ${d?`Search for the x whose result is ${x} (${c})`:`f(${x}) mod 26 with f = ${esc(p.f)}`} → <b>${y}</b> = <b>${A[y]}</b>${clash}`,vis:strip(A,map,d?y:x,d?y:x,'plain','cipher')}})}},
+rail:{name:'Rail fence (zigzag)',params:{rails:['Rails',3]},run:(t,p,d)=>{const r=Number(p.rails);need(Number.isInteger(r)&&r>=2&&r<=10,'Rails must be 2 to 10.');const s=alnum(t),cyc=2*(r-1),row=[...s].map((_,i)=>i%cyc<r?i%cyc:cyc-i%cyc);const order=[...s].map((_,i)=>i).sort((a,b)=>row[a]-row[b]||a-b);const plain=d?[]:[...s];if(d)order.forEach((pos,n)=>plain[pos]=s[n]);
+  const out=d?plain.join(''):order.map(i=>s[i]).join(''),frames=[];
+  [...s].forEach((_,n)=>{const pos=d?n:order[n],from=d?order.indexOf(n):order[n];const rows=Array.from({length:r},(_,y)=>[...s].map((_,x)=>row[x]===y?(d&&x>n?'·':plain[x]):''));
+    frames.push(frame([from],out.slice(0,n+1),d?`Position ${n+1} of the zigzag is on rail ${row[n]+1}: read <b>${plain[n]}</b>.`:`The message is written in a zigzag, then read rail by rail. Now reading <b>${s[pos]}</b> from rail ${row[pos]+1}.`,grid(rows,(y,x)=>x===pos&&y===row[pos]?'a':'')))});
+  return{out,frames}}},
+columnar:{name:'Columnar transposition',params:{key:['Keyword','ZEBRA']},run:(t,p,d)=>{const k=alnum(p.key);need(k.length>=2,'Keyword needs at least 2 characters.');const s=alnum(t),w=k.length;const ord=[...k].map((c,i)=>i).sort((a,b)=>k[a].localeCompare(k[b])||a-b);const read=ord.flatMap(col=>[...Array(s.length).keys()].filter(i=>i%w===col));const plain=d?[]:[...s];if(d)read.forEach((pos,n)=>plain[pos]=s[n]);const out=d?plain.join(''):read.map(i=>s[i]).join('');
+  const rank=[...k].map((_,i)=>ord.indexOf(i)+1);
+  const frames=[...s].map((_,n)=>{const pos=d?read[n]:read[n],col=pos%w;const rows=[];for(let i=0;i<s.length;i+=w)rows.push([...Array(w)].map((_,x)=>i+x<s.length?(d&&read.indexOf(i+x)>n?'·':plain[i+x]):''));
+    return frame([d?n:pos],d?[...plain].map((c,i)=>read.indexOf(i)<=n?c:'·').join(''):out.slice(0,n+1),`Columns are taken in alphabetical order of the keyword. Column “${k[col]}” is number ${rank[col]}: ${d?'write':'read'} <b>${plain[pos]}</b> ${d?'into':'from'} it.`,grid(rows,(y,x)=>y*w+x===pos?'a':x===col?'b':'',[...k].map((c,i)=>c+'<br>'+rank[i])))});
+  return{out,frames}}},
+playfair:{name:'Playfair (letter pairs)',params:{key:['Keyword','MONARCHY']},run:(t,p,d)=>{const base=A.replace('J','');const sq=keyAlpha(p.key.toUpperCase().replace(/J/g,'I'),base);const s=letters(t).replace(/J/g,'I'),pairs=[];
+  for(let i=0;i<s.length;){const a=s[i];let b=s[i+1],note='';if(!b||(!d&&a===b)){b=a==='X'?'Q':'X';note=`Filler ${b} added. `;i++}else i+=2;pairs.push([a,b,note])}
+  let out='';const step=d?4:1;const frames=pairs.map(([a,b,note],n)=>{const P=[a,b].map(c=>{const i=sq.indexOf(c);return[i/5|0,i%5]});let Q,rule;
+    if(P[0][0]===P[1][0]){Q=P.map(([y,x])=>[y,(x+step)%5]);rule=`Same row: take the letter to the ${d?'left':'right'} of each.`}
+    else if(P[0][1]===P[1][1]){Q=P.map(([y,x])=>[(y+step)%5,x]);rule=`Same column: take the letter ${d?'above':'below'} each.`}
+    else{Q=[[P[0][0],P[1][1]],[P[1][0],P[0][1]]];rule='Rectangle: keep each letter’s row, swap the columns.'}
+    const o=Q.map(([y,x])=>sq[y*5+x]).join('');out+=o;const has=(L,y,x)=>L.some(q=>q[0]===y&&q[1]===x);
+    return frame([2*n,2*n+1],out,`${note}Pair <b>${a}${b}</b>. ${rule} → <b>${o}</b> <span class="mute">(yellow = input, green = output)</span>`,grid([0,1,2,3,4].map(y=>[...sq.slice(y*5,y*5+5)]),(y,x)=>has(Q,y,x)?'b':has(P,y,x)?'a':''))});
+  return{out,frames,shown:pairs.map(x=>x[0]+x[1]).join('')}}},
+polybius:{name:'Polybius square (to numbers)',params:{key:['Optional keyword','']},run:(t,p,d)=>{const base=A.replace('J','');const sq=keyAlpha(p.key.toUpperCase().replace(/J/g,'I'),base);const vis=(r,c)=>grid([0,1,2,3,4].map(y=>[`<b>${y+1}</b>`,...sq.slice(y*5,y*5+5)]),(y,x)=>y===r&&x===c+1?'a':'',['',1,2,3,4,5]);let out='';const frames=[];
+  if(d){const n=t.replace(/[^1-5]/g,'');need(n.length%2===0,'Polybius ciphertext needs an even number of digits (1–5).');for(let i=0;i<n.length;i+=2){const r=n[i]-1,c=n[i+1]-1;out+=sq[r*5+c];frames.push(frame([i,i+1],out,`Row ${r+1}, column ${c+1} → <b>${sq[r*5+c]}</b>`,vis(r,c)))}return{out,frames,shown:n}}
+  const s=letters(t).replace(/J/g,'I');[...s].forEach((ch,i)=>{const q=sq.indexOf(ch),r=q/5|0,c=q%5;out+=`${r+1}${c+1}`;frames.push(frame([i],out,`<b>${ch}</b> is in row ${r+1}, column ${c+1} → <b>${r+1}${c+1}</b>`,vis(r,c)))});return{out,frames,shown:s}}},
+reverse:{name:'Reverse the message',params:{},run:t=>{const c=[...t],out=c.slice().reverse().join('');return{out,frames:c.map((_,n)=>frame([c.length-1-n],out.slice(0,n+1),`Take character ${c.length-n} and write it in position ${n+1}: <b>${esc(show(out[n]))}</b>`,''))}}}
+};
+
+/* Small safe formula parser (no eval) */
+function compile(src){
+  const tok=String(src).toLowerCase().match(/\d+|[xik+\-*\/%^()]|\S/g)||[];let p=0;
+  const eat=t=>tok[p]===t&&++p;
+  const expr=()=>{let a=term();for(;;){if(eat('+')){const l=a,r=term();a=v=>l(v)+r(v)}else if(eat('-')){const l=a,r=term();a=v=>l(v)-r(v)}else return a}};
+  const term=()=>{let a=unary();for(;;){const o=tok[p];if(o!=='*'&&o!=='/'&&o!=='%')return a;p++;const l=a,r=unary();a=o==='*'?v=>l(v)*r(v):o==='/'?v=>Math.floor(l(v)/r(v)):v=>mod(l(v),r(v))}};
+  const unary=()=>{if(eat('-')){const a=unary();return v=>-a(v)}const b=atom();if(eat('^')){const e=unary();return v=>Math.pow(b(v),e(v))}return b};
+  const atom=()=>{const t=tok[p++];if(/^\d+$/.test(t))return()=>+t;if(t==='x'||t==='i'||t==='k')return v=>v[t];if(t==='('){const a=expr();need(eat(')'),'Formula is missing “)”.');return a}need(false,'Formula error. Use numbers, x, i, k, + - * / % ^ and brackets.')};
+  const f=expr();need(p===tok.length,'Formula error. Write multiplication with *, for example 3*x.');
+  return(x,i,k)=>f({x,i,k});
+}
+
+const PRESETS=[
+['Caesar','Roman, 1st century BC. Every letter moves a fixed number of places; Suetonius reports Julius Caesar using 3. Only 25 useful keys, so try them all.',[['caesar']]],
+['ROT13','A modern Caesar shift of 13, used online to hide spoilers. Applying it twice restores the text.',[['caesar',{shift:13}]]],
+['Atbash','An ancient Hebrew cipher: A↔Z, B↔Y and so on. It has no key.',[['atbash']]],
+['Keyword substitution','Any scrambled alphabet can be the key. There are 26! possibilities, yet frequency analysis (described by al-Kindi in the 9th century) breaks it.',[['subst']]],
+['Affine','Caesar with multiplication added. A textbook introduction to modular arithmetic.',[['affine']]],
+['Polybius','Described by the Greek historian Polybius (2nd century BC): letters become grid coordinates, handy for torch signals. I and J share a cell.',[['polybius']]],
+['Vigenère','16th century, later misattributed to Blaise de Vigenère. A repeating keyword changes the shift. Broken in the 19th century by finding the key length.',[['vigenere']]],
+['Autokey','Vigenère’s own improvement: after the keyword, the message itself becomes the key, so nothing repeats.',[['vigenere',{mode:'autokey',key:'QUEEN'}]]],
+['Rail fence','A simple transposition: letters keep their identity but change order.',[['rail']]],
+['Columnar','Transposition keyed by a word; widely used, often doubled, into the 20th century.',[['columnar']]],
+['Playfair','Invented by Charles Wheatstone in 1854 and promoted by Lord Playfair. It encrypts pairs, blurring single-letter frequencies. J becomes I.',[['playfair']]],
+['My own mix','A starting point for your design: a custom formula followed by a transposition. Change anything.',[['formula'],['columnar']]]
+];
+
+let pipe=[],decrypt=false,results=[],view=0,pos=0,timer=null;
+const make=(type,over={})=>({type,p:{...Object.fromEntries(Object.entries(TYPES[type].params).map(([k,v])=>[k,v[1]])),...over}});
+const save=()=>{try{localStorage.setItem('cipherState',JSON.stringify({pipe,decrypt,input:$('input').value,current}))}catch(e){}};
+
+function renderSteps(){
+  const many=pipe.length>1;
+  $('steps').innerHTML=pipe.map((s,n)=>{const fields=Object.entries(TYPES[s.type].params).map(([k,[label,,kind,opts]])=>`<label class="${kind==='wide'?'wide':''}">${label}${kind==='select'?`<select data-n="${n}" data-k="${k}">${opts.map(([v,l])=>`<option value="${v}" ${s.p[k]===v?'selected':''}>${l}</option>`).join('')}</select>`:`<input data-n="${n}" data-k="${k}" value="${esc(s.p[k])}">`}</label>`).join('');
+  const head=many||current<0?`<div class="row"><b style="flex:1">${n+1}. ${TYPES[s.type].name}</b>${many?`<button data-act="up" data-n="${n}" ${n?'':'disabled'} aria-label="Move up">↑</button><button data-act="down" data-n="${n}" ${n<pipe.length-1?'':'disabled'} aria-label="Move down">↓</button>`:''}<button data-act="del" data-n="${n}" aria-label="Remove">✕</button></div>`:'';
+  return`<div class="step ${head?'boxed':''}">${head}<div class="row">${fields}</div></div>`}).join('')||'<p class="mute">No steps yet. Add one below, or pick a cipher from the list.</p>';
+  $('add').disabled=pipe.length>=6;
+}
+function run(){
+  stop();let text=$('input').value.toUpperCase(),err='';results=[];
+  const order=pipe.map((s,n)=>n);if(decrypt)order.reverse();
+  for(const n of order){const s=pipe[n];try{const r=TYPES[s.type].run(text,s.p,decrypt);results.push({n,input:r.shown??(['rail','columnar'].includes(s.type)?alnum(text):text),...r});text=r.out}catch(e){err=`Step ${n+1} (${TYPES[s.type].name}): ${e.message}`;break}}
+  $('output').value=err?'':text;
+  const notes=[];
+  if(pipe.some(s=>['rail','columnar','playfair','polybius'].includes(s.type)))notes.push('This algorithm drops spaces and punctuation, as hand ciphers usually did.');
+  if(pipe.some(s=>s.type==='playfair'))notes.push('Playfair turns J into I, drops digits and may add filler X or Q letters, which stay after decryption.');
+  if(pipe.some(s=>s.type==='polybius'))notes.push('Polybius turns J into I and drops digits from its input.');
+  $('warn').innerHTML=err?`<p><b>⚠ ${esc(err)}</b></p>`:`<p class="mute">${notes.join(' ')}</p>`;
+  $('which').hidden=results.length<2;$('inLabel').textContent=decrypt?'Secret message':'Your message';$('outLabel').textContent=decrypt?'Decrypted result':'Encrypted result';
+  $('which').innerHTML=results.map((r,i)=>`<option value="${i}">${decrypt?'Undo':'Apply'} step ${r.n+1}: ${TYPES[pipe[r.n].type].name}</option>`).join('');
+  view=0;pos=0;draw();freq(err?'':text);save();
+}
+function draw(){
+  const r=results[view],f=r?.frames[pos],len=r?.frames.length||0;
+  $('scrub').max=Math.max(0,len-1);$('scrub').value=pos;
+  $('count').textContent=len?`${pos+1} of ${len}`:'';
+  $('prev').disabled=pos<=0;$('next').disabled=pos>=len-1;$('play').disabled=len<2;
+  $('tin').innerHTML=f?[...r.input].map((c,i)=>`<span data-i="${i}" class="${f.hl.includes(i)?'a':''}">${esc(show(c))}</span>`).join(''):'';
+  $('tout').innerHTML=f?[...f.out].map(c=>`<span>${esc(show(c))}</span>`).join(''):'';
+  const src=f?f.hl.map(i=>r.input[i]).join(''):'';const before=pos?r.frames[pos-1].out.length:0;
+  $('big').innerHTML=f?`<b>${esc(show(src))}</b><span>→</span><b>${esc(show(results[view].frames[pos].out.slice(before)||f.out.slice(-1)))}</b>`:'';
+  $('big').hidden=!f||['rail','columnar','reverse'].includes(pipe[r.n].type);
+  $('explain').innerHTML=f?f.text:'Type a message to see the steps.';
+  $('visual').innerHTML=f?f.vis:'';
+  const cell=$('visual').querySelector('td.a');if(cell){const s=$('visual');const x=cell.getBoundingClientRect().left-s.getBoundingClientRect().left;if(x<0||x>s.clientWidth-30)s.scrollLeft+=x-s.clientWidth/2}
+}
+function freq(out){
+  $('freq').innerHTML=[['Input',$('input').value],['Output',out]].map(([name,t])=>{const s=letters(t),c=[...A].map(a=>s.split(a).length-1),m=Math.max(1,...c);return`<p><b>${name}</b> <span class="mute">${s.length} letters</span></p>${s?`<div class="freq">${c.map((v,i)=>`<div style="height:${v/m*100}%" title="${A[i]}: ${v}"></div>`).join('')}</div><div class="ax">${[...A].map(a=>`<span>${a}</span>`).join('')}</div>`:'<div class="mute">No letters to count.</div>'}`}).join('');
+}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='▶ Play'}
+function setMode(d){decrypt=d;$('enc').classList.toggle('on',!d);$('dec').classList.toggle('on',d)}
+let current=-1,last=0;
+const about=i=>`<b>${PRESETS[i][0]}.</b> ${PRESETS[i][1]}`;
+function mark(i){current=i;if(i>=0)last=i;[...$('presets').querySelectorAll('button')].forEach(b=>b.classList.toggle('on',+b.dataset.i===i));$('about').innerHTML=i<0?'<b>Your own cipher.</b> Built from the steps below.':about(i)}
+function preset(i){pipe=PRESETS[i][2].map(([t,o])=>make(t,o));mark(i);$('builder').open=false;renderSteps();run()}
+function edited(){mark(-1)}
+const TAG={'Caesar':'Slide the alphabet','ROT13':'Shift by 13','Atbash':'Mirror the alphabet','Keyword substitution':'Scrambled alphabet','Affine':'Multiply, then shift','Vigenère':'A keyword sets the shifts','Autokey':'The message extends the key','Rail fence':'Write in a zigzag','Columnar':'Shuffle columns','Polybius':'Letters become numbers','Playfair':'Encrypt pairs on a grid','My own mix':'Formula + shuffle'};
+$('presets').innerHTML=[['Start here',['Caesar','ROT13','Atbash']],['Swap letters',['Keyword substitution','Affine','Vigenère','Autokey']],['Rearrange letters',['Rail fence','Columnar']],['Grids',['Polybius','Playfair']],['Experiment',['My own mix']]].map(([g,names])=>`<h3>${g}</h3>`+names.map(n=>`<button data-i="${PRESETS.findIndex(p=>p[0]===n)}">${n}<small>${TAG[n]}</small></button>`).join('')).join('');
+$('addType').innerHTML=Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v.name}</option>`).join('');
+$('presets').onclick=e=>{const b=e.target.closest('button');if(b)preset(+b.dataset.i)};
+$('reset').onclick=()=>preset(last);
+$('add').onclick=()=>{if(pipe.length>=6)return;pipe.push(make($('addType').value));edited();renderSteps();run()};
+$('steps').onclick=e=>{const{act,n}=e.target.dataset;if(!act)return;const i=+n;if(act==='del')pipe.splice(i,1);else{const j=act==='up'?i-1:i+1;[pipe[i],pipe[j]]=[pipe[j],pipe[i]]}edited();renderSteps();run()};
+$('steps').oninput=e=>{const{n,k}=e.target.dataset;if(k){pipe[n].p[k]=e.target.value;run()}};
+$('input').oninput=run;
+$('enc').onclick=()=>{setMode(false);run()};$('dec').onclick=()=>{setMode(true);run()};
+$('swap').onclick=()=>{if(!$('output').value)return;$('input').value=$('output').value.slice(0,600);setMode(!decrypt);run()};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('output').value);$('copy').textContent='Copied'}catch(e){$('output').select();$('copy').textContent='Selected, now copy'}setTimeout(()=>$('copy').textContent='Copy result',1500)};
+$('which').onchange=e=>{stop();view=+e.target.value;pos=0;draw()};
+$('prev').onclick=()=>{stop();pos--;draw()};$('next').onclick=()=>{stop();pos++;draw()};
+$('scrub').oninput=e=>{stop();pos=+e.target.value;draw()};
+$('tin').onclick=e=>{const i=e.target.dataset.i;if(i===undefined)return;const n=results[view].frames.findIndex(f=>f.hl.includes(+i));if(n>=0){stop();pos=n;draw()}};
+$('play').onclick=()=>{if(timer)return stop();if(pos>=results[view].frames.length-1)pos=0;draw();$('play').textContent='⏸ Pause';timer=setInterval(()=>{if(pos>=results[view].frames.length-1)return stop();pos++;draw()},+$('speed').value)};
+$('speed').onchange=()=>{if(timer){stop();$('play').click()}};
+document.onkeydown=e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;const b=e.key==='ArrowRight'?$('next'):e.key==='ArrowLeft'?$('prev'):null;if(b){e.preventDefault();b.click()}};
+
+$('input').value='Meet me at the old bridge at noon';preset(0);
+function restore(s){try{if(s&&s.pipe.every(x=>TYPES[x.type])){pipe=s.pipe;$('input').value=s.input;setMode(s.decrypt);mark(PRESETS[s.current]?s.current:-1);$('builder').open=pipe.length>1;renderSteps();run()}}catch(e){}}
+window.claude?.hot?.snapshot(()=>({pipe,decrypt,input:$('input').value,current}));
+const boot=d=>{if(d?.pipe)return restore(d);try{restore(JSON.parse(localStorage.getItem('cipherState')))}catch(e){}};
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+</script>
+</body>
+</html>
