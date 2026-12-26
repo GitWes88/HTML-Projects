@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PixelForge — Pixel Art & Sprite Studio</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f1117;
+            color: #f1f5f9;
+        }
+
+        /* Subtle checkerboard behind transparent cells */
+        .checkerboard {
+            background-color: #1e2230;
+            background-image:
+                linear-gradient(45deg, #272c3d 25%, transparent 25%),
+                linear-gradient(-45deg, #272c3d 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #272c3d 75%),
+                linear-gradient(-45deg, transparent 75%, #272c3d 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+
+        /* The CSS Grid canvas */
+        #pixelGrid, #onionGrid {
+            display: grid;
+            width: min(86vw, 480px);
+            height: min(86vw, 480px);
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        #pixelGrid {
+            position: relative;
+            z-index: 2;
+        }
+
+        /* Onion skin overlay sits directly behind active pixels */
+        #onionGrid {
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            pointer-events: none;
+            opacity: 0.28;
+        }
+
+        /* Individual interactive pixel cell */
+        .pixel-cell, .onion-cell {
+            width: 100%;
+            height: 100%;
+            box-sizing: border-box;
+            background-color: transparent;
+        }
+
+        .pixel-cell {
+            cursor: crosshair;
+        }
+
+        /* Optional grid lines */
+        .show-grid .pixel-cell {
+            border-right: 1px solid rgba(255, 255, 255, 0.08);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        /* Center mirror guide lines */
+        .mirror-guide-h {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 50%;
+            width: 2px;
+            transform: translateX(-1px);
+            background: repeating-linear-gradient(
+                to bottom,
+                #818cf8 0px,
+                #818cf8 6px,
+                transparent 6px,
+                transparent 12px
+            );
+            pointer-events: none;
+            z-index: 10;
+            display: none;
+        }
+        .mirror-guide-v {
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: 50%;
+            height: 2px;
+            transform: translateY(-1px);
+            background: repeating-linear-gradient(
+                to right,
+                #f472b6 0px,
+                #f472b6 6px,
+                transparent 6px,
+                transparent 12px
+            );
+            pointer-events: none;
+            z-index: 10;
+            display: none;
+        }
+        .mirror-h-active .mirror-guide-h { display: block; }
+        .mirror-v-active .mirror-guide-v { display: block; }
+
+        /* Active toolbar button highlight */
+        .btn-active {
+            background-color: #6366f1 !important;
+            border-color: #818cf8 !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 14px rgba(99, 102, 241, 0.45);
+        }
+
+        /* Active color swatch ring */
+        .swatch-active {
+            outline: 3px solid #ffffff;
+            outline-offset: 2px;
+            transform: scale(1.08);
+            z-index: 5;
+        }
+
+        /* Frame thumbnail active border */
+        .frame-active {
+            border-color: #818cf8 !important;
+            box-shadow: 0 0 0 2px rgba(129, 140, 248, 0.45);
+        }
+
+        /* Custom color input styling */
+        input[type="color"] {
+            -webkit-appearance: none;
+            border: none;
+            padding: 0;
+            cursor: pointer;
+            background: transparent;
+        }
+        input[type="color"]::-webkit-color-swatch-wrapper {
+            padding: 0;
+        }
+        input[type="color"]::-webkit-color-swatch {
+            border: 2px solid #475569;
+            border-radius: 0.5rem;
+        }
+
+        /* Crisp pixelated canvas rendering for thumbnails & preview */
+        .pixelated {
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+
+        /* Slim scrollbar for frames strip */
+        .frames-scroll::-webkit-scrollbar {
+            height: 6px;
+        }
+        .frames-scroll::-webkit-scrollbar-track {
+            background: #0f172a;
+            border-radius: 999px;
+        }
+        .frames-scroll::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 999px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-start py-4 px-3 sm:px-5 gap-4">
+
+    <!-- ==================== HEADER ==================== -->
+    <header class="w-full max-w-5xl flex flex-wrap items-center justify-between gap-3 bg-slate-900/95 border border-slate-800 rounded-2xl px-4 py-3 shadow-lg">
+        <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-indigo-500/20 border border-indigo-400/50 flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5 text-indigo-400" viewBox="0 0 16 16" fill="currentColor">
+                    <rect x="1" y="1" width="5" height="5" rx="1"/>
+                    <rect x="7" y="1" width="5" height="5" rx="1" class="text-rose-400"/>
+                    <rect x="10" y="7" width="5" height="5" rx="1" class="text-cyan-400"/>
+                    <rect x="1" y="7" width="5" height="5" rx="1" class="text-amber-400"/>
+                    <rect x="5" y="10" width="5" height="5" rx="1" class="text-emerald-400"/>
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">PixelForge Studio</h1>
+                <p class="text-[11px] sm:text-xs text-slate-400">B Pencil · E Eraser · G Bucket · I Eyedropper · H/V Mirror</p>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <!-- Undo / Redo -->
+            <div class="flex items-center gap-1 bg-slate-800 border border-slate-700 rounded-xl p-1">
+                <button id="undoBtn" title="Undo (Ctrl+Z)" class="p-1.5 rounded-lg text-slate-300 hover:bg-slate-700 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+                </button>
+                <button id="redoBtn" title="Redo (Ctrl+Y)" class="p-1.5 rounded-lg text-slate-300 hover:bg-slate-700 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+                </button>
+            </div>
+
+            <!-- Grid Size Selector -->
+            <div class="flex items-center gap-1.5 bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5">
+                <label for="gridSizeSelect" class="text-xs font-medium text-slate-400">Size:</label>
+                <select id="gridSizeSelect" class="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer">
+                    <option value="8" class="bg-slate-900">8 × 8</option>
+                    <option value="16" selected class="bg-slate-900">16 × 16</option>
+                    <option value="24" class="bg-slate-900">24 × 24</option>
+                    <option value="32" class="bg-slate-900">32 × 32</option>
+                </select>
+            </div>
+
+            <!-- Export Buttons -->
+            <button id="exportBtn" class="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-semibold px-3 py-2 rounded-xl shadow-md shadow-emerald-900/40 transition cursor-pointer">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>PNG</span>
+            </button>
+            <button id="exportSheetBtn" class="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-semibold px-3 py-2 rounded-xl shadow-md shadow-indigo-900/40 transition cursor-pointer">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2"/><line x1="9" y1="5" x2="9" y2="19"/><line x1="15" y1="5" x2="15" y2="19"/></svg>
+                <span>Sprite Sheet</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ==================== MAIN STUDIO LAYOUT ==================== -->
+    <main class="w-full max-w-5xl flex flex-col lg:flex-row items-center lg:items-start justify-center gap-5">
+
+        <!-- LEFT/CENTER: Drawing Grid -->
+        <section class="flex flex-col items-center gap-2.5 w-full lg:w-auto">
+            <!-- Status indicator -->
+            <div class="flex flex-wrap items-center justify-center gap-2.5 bg-slate-900 border border-slate-800 rounded-full px-4 py-1.5 text-xs font-medium text-slate-300 shadow">
+                <span class="flex items-center gap-1.5">
+                    Tool: <strong id="statusTool" class="text-indigo-400">Pencil</strong>
+                </span>
+                <span class="text-slate-600">•</span>
+                <span class="flex items-center gap-1.5">
+                    Color:
+                    <span id="statusColorDot" class="inline-block w-3 h-3 rounded-full border border-white/40" style="background-color: #ef4444;"></span>
+                    <strong id="statusColorHex" class="font-mono text-white">#EF4444</strong>
+                </span>
+                <span class="text-slate-600">•</span>
+                <span class="text-slate-400">Frame <strong id="statusFrame" class="text-white">1/1</strong></span>
+            </div>
+
+            <!-- Interactive CSS Grid Container with Onion Skin Layer -->
+            <div id="gridWrapper" class="checkerboard show-grid rounded-2xl border-2 border-slate-700 shadow-2xl overflow-hidden relative">
+                <div id="onionGrid" aria-hidden="true"></div>
+                <div id="pixelGrid" role="application" aria-label="Pixel art drawing grid"></div>
+                <div class="mirror-guide-h"></div>
+                <div class="mirror-guide-v"></div>
+            </div>
+        </section>
+
+        <!-- RIGHT: Tools & Color Management -->
+        <aside class="w-full lg:w-80 flex flex-col gap-4 shrink-0">
+
+            <!-- Tools Panel -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Drawing Tools</h2>
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="toolPencil" data-tool="pencil" title="Pencil (B)" class="tool-btn btn-active flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-sm font-semibold hover:bg-slate-700 transition cursor-pointer">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
+                        Pencil
+                    </button>
+                    <button id="toolEraser" data-tool="eraser" title="Eraser (E)" class="tool-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-sm font-semibold hover:bg-slate-700 transition cursor-pointer">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+                        Eraser
+                    </button>
+                    <button id="toolBucket" data-tool="bucket" title="Paint Bucket (G)" class="tool-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-sm font-semibold hover:bg-slate-700 transition cursor-pointer">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"/><path d="m5 2 5 5"/><path d="M2 13h15"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"/></svg>
+                        Bucket
+                    </button>
+                    <button id="toolEyedropper" data-tool="eyedropper" title="Eyedropper (I)" class="tool-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-sm font-semibold hover:bg-slate-700 transition cursor-pointer">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg>
+                        Eyedropper
+                    </button>
+                </div>
+
+                <!-- Symmetry & Grid Toggles -->
+                <div class="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-slate-800">
+                    <button id="mirrorHBtn" title="Horizontal Mirror (H)" class="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold hover:bg-slate-700 transition cursor-pointer">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="m8 7-5 5 5 5V7Z"/><path d="m16 7 5 5-5 5V7Z"/></svg>
+                        H-Mirror
+                    </button>
+                    <button id="mirrorVBtn" title="Vertical Mirror (V)" class="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold hover:bg-slate-700 transition cursor-pointer">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18"/><path d="m7 8 5-5 5 5H7Z"/><path d="m7 16 5 5 5-5H7Z"/></svg>
+                        V-Mirror
+                    </button>
+                    <button id="gridLinesBtn" class="btn-active flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold hover:bg-slate-700 transition cursor-pointer">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
+                        Grid Lines
+                    </button>
+                    <button id="clearBtn" class="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-semibold hover:bg-rose-500/25 transition cursor-pointer">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                        Clear Grid
+                    </button>
+                </div>
+            </div>
+
+            <!-- Color Palette & Recent Colors Panel -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Retro Palette</h2>
+                    <div class="flex items-center gap-2">
+                        <label for="customColor" class="text-xs text-slate-400">Custom:</label>
+                        <input id="customColor" type="color" value="#ef4444" class="w-7 h-7 rounded-lg">
+                    </div>
+                </div>
+
+                <!-- 16 Curated Retro Swatches -->
+                <div id="palette" class="grid grid-cols-8 gap-1.5"></div>
+
+                <!-- Recent Colors Row -->
+                <div class="mt-3 pt-3 border-t border-slate-800">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Recent Colors</div>
+                    <div id="recentColors" class="flex flex-wrap gap-1.5 min-h-[26px]"></div>
+                </div>
+            </div>
+
+        </aside>
+    </main>
+
+    <!-- ==================== ANIMATION TIMELINE ==================== -->
+    <section class="w-full max-w-5xl bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mr-1">Frames</h2>
+                <button id="addFrameBtn" class="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition cursor-pointer">
+                    + Add
+                </button>
+                <button id="dupFrameBtn" class="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition cursor-pointer">
+                    Duplicate
+                </button>
+                <button id="delFrameBtn" class="flex items-center gap-1 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition cursor-pointer">
+                    Delete
+                </button>
+                <button id="onionBtn" class="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition cursor-pointer">
+                    Onion Skin
+                </button>
+            </div>
+
+            <!-- Live Animation Playback Controls -->
+            <div class="flex items-center gap-3">
+                <button id="playBtn" class="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition cursor-pointer">
+                    <svg id="playIcon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                    <span id="playLabel">Play</span>
+                </button>
+                <div class="flex items-center gap-2 bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1">
+                    <label for="fpsSlider" class="text-[11px] font-medium text-slate-400 whitespace-nowrap">FPS: <strong id="fpsValue" class="text-white">6</strong></label>
+                    <input id="fpsSlider" type="range" min="1" max="20" value="6" class="w-20 accent-indigo-500 cursor-pointer">
+                </div>
+            </div>
+        </div>
+
+        <!-- Thumbnails Strip + Small Live Preview Box -->
+        <div class="flex items-center gap-3">
+            <div id="framesStrip" class="frames-scroll flex-1 flex items-center gap-2 overflow-x-auto pb-1"></div>
+            <div class="shrink-0 flex flex-col items-center gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1.5">
+                <canvas id="previewCanvas" class="w-16 h-16 checkerboard rounded-lg pixelated"></canvas>
+                <span class="text-[10px] font-medium text-slate-400 uppercase tracking-wider">Preview</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Toast Feedback -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-800 border border-indigo-400/50 text-white text-xs font-semibold px-4 py-2 rounded-full shadow-xl opacity-0 pointer-events-none transition-opacity duration-200 z-50"></div>
+
+    <!-- ==================== SCRIPT ==================== -->
+    <script>
+        (function() {
+            // 16 curated retro palette colors
+            const PRESET_COLORS = [
+                '#ef4444', '#f97316', '#f59e0b', '#facc15',
+                '#84cc16', '#22c55e', '#10b981', '#06b6d4',
+                '#3b82f6', '#6366f1', '#8b5cf6', '#ec4899',
+                '#78350f', '#000000', '#94a3b8', '#ffffff'
+            ];
+
+            const MAX_HISTORY = 30;
+            const MAX_RECENT = 8;
+
+            // Core studio state
+            let gridSize = 16;
+            let currentTool = 'pencil'; // 'pencil' | 'eraser' | 'bucket' | 'eyedropper'
+            let currentColor = '#ef4444'; // Bright red active by default
+            let isMirrorH = false;
+            let isMirrorV = false;
+            let showGrid = true;
+            let showOnion = false;
+            let isPointerDown = false;
+            let strokeChanged = false;
+
+            // Multi-frame animation state
+            let frames = []; // Array of flat color arrays (each length gridSize*gridSize)
+            let currentFrameIndex = 0;
+            let isPlaying = false;
+            let fps = 6;
+            let playTimer = null;
+            let previewFrameIdx = 0;
+
+            // Undo / Redo history stacks (store deep copies of current frame)
+            let undoStack = [];
+            let redoStack = [];
+
+            // Recent colors
+            let recentColors = ['#ef4444'];
+
+            // Active DOM cell arrays
+            let cells = [];
+            let onionCells = [];
+
+            // DOM references
+            const pixelGrid = document.getElementById('pixelGrid');
+            const onionGrid = document.getElementById('onionGrid');
+            const gridWrapper = document.getElementById('gridWrapper');
+            const gridSizeSelect = document.getElementById('gridSizeSelect');
+            const paletteEl = document.getElementById('palette');
+            const recentColorsEl = document.getElementById('recentColors');
+            const customColorInput = document.getElementById('customColor');
+            const statusTool = document.getElementById('statusTool');
+            const statusColorDot = document.getElementById('statusColorDot');
+            const statusColorHex = document.getElementById('statusColorHex');
+            const statusFrame = document.getElementById('statusFrame');
+            const toolBtns = document.querySelectorAll('.tool-btn');
+            const mirrorHBtn = document.getElementById('mirrorHBtn');
+            const mirrorVBtn = document.getElementById('mirrorVBtn');
+            const gridLinesBtn = document.getElementById('gridLinesBtn');
+            const clearBtn = document.getElementById('clearBtn');
+            const undoBtn = document.getElementById('undoBtn');
+            const redoBtn = document.getElementById('redoBtn');
+            const exportBtn = document.getElementById('exportBtn');
+            const exportSheetBtn = document.getElementById('exportSheetBtn');
+            const framesStrip = document.getElementById('framesStrip');
+            const addFrameBtn = document.getElementById('addFrameBtn');
+            const dupFrameBtn = document.getElementById('dupFrameBtn');
+            const delFrameBtn = document.getElementById('delFrameBtn');
+            const onionBtn = document.getElementById('onionBtn');
+            const playBtn = document.getElementById('playBtn');
+            const playLabel = document.getElementById('playLabel');
+            const playIcon = document.getElementById('playIcon');
+            const fpsSlider = document.getElementById('fpsSlider');
+            const fpsValue = document.getElementById('fpsValue');
+            const previewCanvas = document.getElementById('previewCanvas');
+            const previewCtx = previewCanvas.getContext('2d');
+            const toastEl = document.getElementById('toast');
+
+            let toastTimer;
+            function showToast(msg) {
+                toastEl.textContent = msg;
+                toastEl.classList.remove('opacity-0');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => toastEl.classList.add('opacity-0'), 1800);
+            }
+
+            // Helper: get active frame array
+            function getActiveFrame() {
+                return frames[currentFrameIndex];
+            }
+
+            // Helper: save snapshot to Undo stack (up to 30 states)
+            function pushUndoState() {
+                undoStack.push(getActiveFrame().slice());
+                if (undoStack.length > MAX_HISTORY) {
+                    undoStack.shift();
+                }
+                redoStack = [];
+                updateHistoryButtons();
+            }
+
+            function updateHistoryButtons() {
+                undoBtn.disabled = undoStack.length === 0;
+                redoBtn.disabled = redoStack.length === 0;
+            }
+
+            function performUndo() {
+                if (undoStack.length === 0) return;
+                redoStack.push(getActiveFrame().slice());
+                frames[currentFrameIndex] = undoStack.pop();
+                renderActiveFrame();
+                renderThumbnails();
+                updateHistoryButtons();
+                showToast('Undo');
+            }
+
+            function performRedo() {
+                if (redoStack.length === 0) return;
+                undoStack.push(getActiveFrame().slice());
+                frames[currentFrameIndex] = redoStack.pop();
+                renderActiveFrame();
+                renderThumbnails();
+                updateHistoryButtons();
+                showToast('Redo');
+            }
+
+            // Update status bar
+            function updateStatus() {
+                const names = {
+                    pencil: 'Pencil',
+                    eraser: 'Eraser',
+                    bucket: 'Paint Bucket',
+                    eyedropper: 'Eyedropper'
+                };
+                statusTool.textContent = names[currentTool] || 'Pencil';
+                statusColorDot.style.backgroundColor = currentColor;
+                statusColorHex.textContent = currentColor.toUpperCase();
+                statusFrame.textContent = `${currentFrameIndex + 1}/${frames.length}`;
+            }
+
+            // Track recently used colors
+            function addRecentColor(hex) {
+                const normalized = hex.toLowerCase();
+                recentColors = recentColors.filter(c => c !== normalized);
+                recentColors.unshift(normalized);
+                if (recentColors.length > MAX_RECENT) {
+                    recentColors.pop();
+                }
+                renderRecentColors();
+            }
+
+            function renderRecentColors() {
+                recentColorsEl.innerHTML = '';
+                recentColors.forEach(hex => {
+                    const btn = document.createElement('button');
+                    btn.className = 'w-6 h-6 rounded-md border border-white/20 shadow-sm transition-transform hover:scale-110 cursor-pointer';
+                    if (hex === currentColor) btn.classList.add('swatch-active');
+                    btn.style.backgroundColor = hex;
+                    btn.title = hex.toUpperCase();
+                    btn.addEventListener('click', () => {
+                        setColor(hex);
+                        if (currentTool === 'eraser' || currentTool === 'eyedropper') {
+                            setTool('pencil');
+                        }
+                    });
+                    recentColorsEl.appendChild(btn);
+                });
+            }
+
+            // Select active color
+            function setColor(hex, recordRecent = false) {
+                currentColor = hex.toLowerCase();
+                customColorInput.value = currentColor;
+                document.querySelectorAll('.color-swatch').forEach(btn => {
+                    btn.classList.toggle('swatch-active', btn.dataset.color === currentColor);
+                });
+                if (recordRecent) {
+                    addRecentColor(currentColor);
+                } else {
+                    renderRecentColors();
+                }
+                updateStatus();
+            }
+
+            // Select active tool
+            function setTool(tool) {
+                currentTool = tool;
+                toolBtns.forEach(btn => {
+                    btn.classList.toggle('btn-active', btn.dataset.tool === tool);
+                });
+                updateStatus();
+            }
+
+            // Paint a single cell index with optional H/V mirror symmetry
+            function paintIndex(idx, colorValue) {
+                if (idx < 0 || idx >= cells.length) return;
+                const frame = getActiveFrame();
+                const row = Math.floor(idx / gridSize);
+                const col = idx % gridSize;
+                const targets = [[row, col]];
+
+                if (isMirrorH) targets.push([row, gridSize - 1 - col]);
+                if (isMirrorV) targets.push([gridSize - 1 - row, col]);
+                if (isMirrorH && isMirrorV) targets.push([gridSize - 1 - row, gridSize - 1 - col]);
+
+                for (const [r, c] of targets) {
+                    const targetIdx = r * gridSize + c;
+                    if (frame[targetIdx] !== colorValue) {
+                        frame[targetIdx] = colorValue;
+                        cells[targetIdx].style.backgroundColor = colorValue || 'transparent';
+                        strokeChanged = true;
+                    }
+                }
+            }
+
+            // Flood fill (Paint Bucket)
+            function floodFill(startIdx, newColor) {
+                const frame = getActiveFrame();
+                const targetColor = frame[startIdx];
+                if (targetColor === newColor) return;
+
+                const stack = [startIdx];
+                const visited = new Set();
+
+                while (stack.length > 0) {
+                    const idx = stack.pop();
+                    if (visited.has(idx)) continue;
+                    visited.add(idx);
+
+                    if (frame[idx] !== targetColor) continue;
+                    frame[idx] = newColor;
+                    cells[idx].style.backgroundColor = newColor || 'transparent';
+
+                    const row = Math.floor(idx / gridSize);
+                    const col = idx % gridSize;
+                    if (col > 0) stack.push(idx - 1);
+                    if (col < gridSize - 1) stack.push(idx + 1);
+                    if (row > 0) stack.push(idx - gridSize);
+                    if (row < gridSize - 1) stack.push(idx + gridSize);
+                }
+                strokeChanged = true;
+            }
+
+            // Apply active tool to a cell
+            function applyTool(idx, isInitialDown = false) {
+                const frame = getActiveFrame();
+
+                if (currentTool === 'eyedropper') {
+                    const picked = frame[idx];
+                    if (picked) {
+                        setColor(picked, true);
+                        setTool('pencil');
+                        showToast(`Picked ${picked.toUpperCase()}`);
+                    }
+                    return;
+                }
+
+                if (currentTool === 'pencil') {
+                    paintIndex(idx, currentColor);
+                    if (isInitialDown) addRecentColor(currentColor);
+                } else if (currentTool === 'eraser') {
+                    paintIndex(idx, null);
+                } else if (currentTool === 'bucket') {
+                    floodFill(idx, currentColor);
+                    addRecentColor(currentColor);
+                }
+            }
+
+            // Build the CSS Grid of interactive div cells + onion skin overlay
+            function buildGrid(size) {
+                gridSize = size;
+                pixelGrid.innerHTML = '';
+                onionGrid.innerHTML = '';
+
+                const template = `repeat(${size}, 1fr)`;
+                pixelGrid.style.gridTemplateColumns = template;
+                pixelGrid.style.gridTemplateRows = template;
+                onionGrid.style.gridTemplateColumns = template;
+                onionGrid.style.gridTemplateRows = template;
+
+                cells = [];
+                onionCells = [];
+
+                for (let i = 0; i < size * size; i++) {
+                    const onionCell = document.createElement('div');
+                    onionCell.className = 'onion-cell';
+                    onionGrid.appendChild(onionCell);
+                    onionCells.push(onionCell);
+
+                    const cell = document.createElement('div');
+                    cell.className = 'pixel-cell';
+                    cell.dataset.index = i;
+
+                    cell.addEventListener('pointerdown', (e) => {
+                        e.preventDefault();
+                        isPointerDown = true;
+                        strokeChanged = false;
+                        if (currentTool !== 'eyedropper') {
+                            pushUndoState();
+                        }
+                        applyTool(i, true);
+                    });
+
+                    cell.addEventListener('pointerenter', () => {
+                        if (isPointerDown && currentTool !== 'bucket' && currentTool !== 'eyedropper') {
+                            applyTool(i, false);
+                        }
+                    });
+
+                    pixelGrid.appendChild(cell);
+                    cells.push(cell);
+                }
+
+                previewCanvas.width = size;
+                previewCanvas.height = size;
+            }
+
+            // Render active frame and onion skin overlay
+            function renderActiveFrame() {
+                const frame = getActiveFrame();
+                for (let i = 0; i < cells.length; i++) {
+                    cells[i].style.backgroundColor = frame[i] || 'transparent';
+                }
+
+                const prevFrame = (showOnion && currentFrameIndex > 0) ? frames[currentFrameIndex - 1] : null;
+                for (let i = 0; i < onionCells.length; i++) {
+                    onionCells[i].style.backgroundColor = (prevFrame && prevFrame[i]) ? prevFrame[i] : 'transparent';
+                }
+
+                drawFrameToCanvas(frame, previewCtx, gridSize);
+                updateStatus();
+            }
+
+            // Draw a frame array onto a 2D canvas
+            function drawFrameToCanvas(frame, ctx, size, offsetX = 0, scale = 1) {
+                ctx.imageSmoothingEnabled = false;
+                ctx.clearRect(offsetX, 0, size * scale, size * scale);
+                for (let r = 0; r < size; r++) {
+                    for (let c = 0; c < size; c++) {
+                        const color = frame[r * size + c];
+                        if (color) {
+                            ctx.fillStyle = color;
+                            ctx.fillRect(offsetX + c * scale, r * scale, scale, scale);
+                        }
+                    }
+                }
+            }
+
+            // Render bottom Frames timeline thumbnails
+            function renderThumbnails() {
+                framesStrip.innerHTML = '';
+                frames.forEach((frame, idx) => {
+                    const wrapper = document.createElement('button');
+                    wrapper.className = 'relative shrink-0 w-16 h-16 rounded-xl border-2 border-slate-700 bg-slate-950 checkerboard overflow-hidden transition cursor-pointer';
+                    if (idx === currentFrameIndex) wrapper.classList.add('frame-active');
+
+                    const thumb = document.createElement('canvas');
+                    thumb.width = gridSize;
+                    thumb.height = gridSize;
+                    thumb.className = 'w-full h-full pixelated';
+                    drawFrameToCanvas(frame, thumb.getContext('2d'), gridSize);
+
+                    const badge = document.createElement('span');
+                    badge.className = 'absolute bottom-0.5 right-0.5 bg-slate-900/85 text-[10px] font-bold text-slate-200 px-1 rounded';
+                    badge.textContent = idx + 1;
+
+                    wrapper.appendChild(thumb);
+                    wrapper.appendChild(badge);
+                    wrapper.addEventListener('click', () => {
+                        if (idx === currentFrameIndex) return;
+                        currentFrameIndex = idx;
+                        undoStack = [];
+                        redoStack = [];
+                        updateHistoryButtons();
+                        renderActiveFrame();
+                        renderThumbnails();
+                    });
+                    framesStrip.appendChild(wrapper);
+                });
+            }
+
+            // Pointer finish listeners
+            function finishStroke() {
+                if (isPointerDown) {
+                    isPointerDown = false;
+                    if (strokeChanged) {
+                        renderThumbnails();
+                        drawFrameToCanvas(getActiveFrame(), previewCtx, gridSize);
+                    } else if (currentTool !== 'eyedropper' && undoStack.length > 0) {
+                        // Pop unused undo snapshot if nothing actually changed
+                        undoStack.pop();
+                        updateHistoryButtons();
+                    }
+                    strokeChanged = false;
+                }
+            }
+            window.addEventListener('pointerup', finishStroke);
+            window.addEventListener('pointercancel', finishStroke);
+
+            // Smooth touch dragging across multiple cells
+            pixelGrid.addEventListener('pointermove', (e) => {
+                if (!isPointerDown || currentTool === 'bucket' || currentTool === 'eyedropper') return;
+                const el = document.elementFromPoint(e.clientX, e.clientY);
+                if (el && el.classList.contains('pixel-cell')) {
+                    const idx = parseInt(el.dataset.index, 10);
+                    if (!Number.isNaN(idx)) {
+                        applyTool(idx, false);
+                    }
+                }
+            });
+
+            // Build preset color palette
+            function buildPalette() {
+                paletteEl.innerHTML = '';
+                PRESET_COLORS.forEach(hex => {
+                    const btn = document.createElement('button');
+                    btn.className = 'color-swatch w-full aspect-square rounded-lg border border-white/15 shadow-sm transition-transform hover:scale-105 cursor-pointer';
+                    btn.style.backgroundColor = hex;
+                    btn.dataset.color = hex.toLowerCase();
+                    btn.title = hex.toUpperCase();
+                    btn.addEventListener('click', () => {
+                        setColor(hex);
+                        if (currentTool === 'eraser' || currentTool === 'eyedropper') {
+                            setTool('pencil');
+                        }
+                    });
+                    paletteEl.appendChild(btn);
+                });
+            }
+
+            // Export current frame as crisp scaled PNG
+            function exportToPNG() {
+                const scale = Math.max(16, Math.floor(512 / gridSize));
+                const out = document.createElement('canvas');
+                out.width = gridSize * scale;
+                out.height = gridSize * scale;
+                const ctx = out.getContext('2d');
+                drawFrameToCanvas(getActiveFrame(), ctx, gridSize, 0, scale);
+
+                const link = document.createElement('a');
+                link.download = `pixelforge-frame-${currentFrameIndex + 1}-${gridSize}x${gridSize}.png`;
+                link.href = out.toDataURL('image/png');
+                link.click();
+                showToast('PNG downloaded!');
+            }
+
+            // Export all frames horizontally stitched as a Sprite Sheet PNG
+            function exportSpriteSheet() {
+                const scale = Math.max(8, Math.floor(256 / gridSize));
+                const out = document.createElement('canvas');
+                out.width = gridSize * scale * frames.length;
+                out.height = gridSize * scale;
+                const ctx = out.getContext('2d');
+                ctx.imageSmoothingEnabled = false;
+
+                frames.forEach((frame, idx) => {
+                    drawFrameToCanvas(frame, ctx, gridSize, idx * gridSize * scale, scale);
+                });
+
+                const link = document.createElement('a');
+                link.download = `pixelforge-spritesheet-${frames.length}frames-${gridSize}x${gridSize}.png`;
+                link.href = out.toDataURL('image/png');
+                link.click();
+                showToast(`Sprite sheet (${frames.length} frames) downloaded!`);
+            }
+
+            // Animation Playback loop
+            function togglePlayback() {
+                isPlaying = !isPlaying;
+                if (isPlaying) {
+                    playLabel.textContent = 'Pause';
+                    playIcon.innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+                    previewFrameIdx = 0;
+                    startPlayInterval();
+                } else {
+                    playLabel.textContent = 'Play';
+                    playIcon.innerHTML = '<polygon points="6 4 20 12 6 20 6 4"/>';
+                    clearInterval(playTimer);
+                    drawFrameToCanvas(getActiveFrame(), previewCtx, gridSize);
+                }
+            }
+
+            function startPlayInterval() {
+                clearInterval(playTimer);
+                playTimer = setInterval(() => {
+                    if (frames.length === 0) return;
+                    previewFrameIdx = (previewFrameIdx + 1) % frames.length;
+                    drawFrameToCanvas(frames[previewFrameIdx], previewCtx, gridSize);
+                }, Math.round(1000 / fps));
+            }
+
+            // Reset studio for a new grid size
+            function resetForSize(newSize) {
+                buildGrid(newSize);
+                frames = [new Array(newSize * newSize).fill(null)];
+                currentFrameIndex = 0;
+                undoStack = [];
+                redoStack = [];
+                updateHistoryButtons();
+                renderActiveFrame();
+                renderThumbnails();
+            }
+
+            // Wire up UI controls
+            toolBtns.forEach(btn => {
+                btn.addEventListener('click', () => setTool(btn.dataset.tool));
+            });
+
+            customColorInput.addEventListener('input', (e) => {
+                setColor(e.target.value);
+                if (currentTool === 'eraser' || currentTool === 'eyedropper') setTool('pencil');
+            });
+
+            mirrorHBtn.addEventListener('click', () => {
+                isMirrorH = !isMirrorH;
+                mirrorHBtn.classList.toggle('btn-active', isMirrorH);
+                gridWrapper.classList.toggle('mirror-h-active', isMirrorH);
+                showToast(isMirrorH ? 'Horizontal Mirror ON' : 'Horizontal Mirror OFF');
+            });
+
+            mirrorVBtn.addEventListener('click', () => {
+                isMirrorV = !isMirrorV;
+                mirrorVBtn.classList.toggle('btn-active', isMirrorV);
+                gridWrapper.classList.toggle('mirror-v-active', isMirrorV);
+                showToast(isMirrorV ? 'Vertical Mirror ON' : 'Vertical Mirror OFF');
+            });
+
+            gridLinesBtn.addEventListener('click', () => {
+                showGrid = !showGrid;
+                gridLinesBtn.classList.toggle('btn-active', showGrid);
+                gridWrapper.classList.toggle('show-grid', showGrid);
+            });
+
+            clearBtn.addEventListener('click', () => {
+                pushUndoState();
+                frames[currentFrameIndex].fill(null);
+                renderActiveFrame();
+                renderThumbnails();
+                showToast('Grid cleared');
+            });
+
+            undoBtn.addEventListener('click', performUndo);
+            redoBtn.addEventListener('click', performRedo);
+
+            gridSizeSelect.addEventListener('change', (e) => {
+                const newSize = parseInt(e.target.value, 10);
+                resetForSize(newSize);
+                showToast(`Grid set to ${newSize} × ${newSize}`);
+            });
+
+            exportBtn.addEventListener('click', exportToPNG);
+            exportSheetBtn.addEventListener('click', exportSpriteSheet);
+
+            // Frame management buttons
+            addFrameBtn.addEventListener('click', () => {
+                frames.push(new Array(gridSize * gridSize).fill(null));
+                currentFrameIndex = frames.length - 1;
+                undoStack = [];
+                redoStack = [];
+                updateHistoryButtons();
+                renderActiveFrame();
+                renderThumbnails();
+                showToast(`Added Frame ${frames.length}`);
+            });
+
+            dupFrameBtn.addEventListener('click', () => {
+                const copy = getActiveFrame().slice();
+                frames.splice(currentFrameIndex + 1, 0, copy);
+                currentFrameIndex++;
+                undoStack = [];
+                redoStack = [];
+                updateHistoryButtons();
+                renderActiveFrame();
+                renderThumbnails();
+                showToast(`Duplicated Frame`);
+            });
+
+            delFrameBtn.addEventListener('click', () => {
+                if (frames.length <= 1) {
+                    showToast('Cannot delete the only frame');
+                    return;
+                }
+                frames.splice(currentFrameIndex, 1);
+                currentFrameIndex = Math.max(0, currentFrameIndex - 1);
+                undoStack = [];
+                redoStack = [];
+                updateHistoryButtons();
+                renderActiveFrame();
+                renderThumbnails();
+                showToast('Frame deleted');
+            });
+
+            onionBtn.addEventListener('click', () => {
+                showOnion = !showOnion;
+                onionBtn.classList.toggle('btn-active', showOnion);
+                renderActiveFrame();
+                showToast(showOnion ? 'Onion Skin ON' : 'Onion Skin OFF');
+            });
+
+            playBtn.addEventListener('click', togglePlayback);
+
+            fpsSlider.addEventListener('input', (e) => {
+                fps = parseInt(e.target.value, 10);
+                fpsValue.textContent = fps;
+                if (isPlaying) startPlayInterval();
+            });
+
+            // Keyboard Shortcuts
+            window.addEventListener('keydown', (e) => {
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+                    e.preventDefault();
+                    performUndo();
+                    return;
+                }
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+                    e.preventDefault();
+                    performRedo();
+                    return;
+                }
+
+                switch (e.key.toLowerCase()) {
+                    case 'b': setTool('pencil'); break;
+                    case 'e': setTool('eraser'); break;
+                    case 'g': setTool('bucket'); break;
+                    case 'i': setTool('eyedropper'); break;
+                    case 'h': mirrorHBtn.click(); break;
+                    case 'v': mirrorVBtn.click(); break;
+                }
+            });
+
+            // Initialize studio ready to draw immediately
+            buildPalette();
+            resetForSize(gridSize);
+            setColor('#ef4444');
+            setTool('pencil');
+        })();
+    </script>
+</body>
+</html>
