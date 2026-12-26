@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monte Carlo Lab — Interactive Probability Simulations</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        lab: {
+                            bg: '#f8fafc',
+                            surface: '#ffffff',
+                            border: '#e2e8f0',
+                            muted: '#64748b',
+                            text: '#0f172a',
+                            primary: '#4f46e5',
+                            primaryHover: '#4338ca',
+                            accent: '#0ea5e9',
+                            success: '#10b981',
+                            danger: '#f43f5e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #f8fafc;
+            color: #0f172a;
+            font-family: 'Inter', system-ui, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        canvas {
+            display: block;
+            touch-action: manipulation;
+        }
+        /* Custom subtle range slider styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            height: 6px;
+            border-radius: 9999px;
+            background: #e2e8f0;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 9999px;
+            background: #4f46e5;
+            margin-top: -5px;
+            border: 2px solid #ffffff;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+            transition: transform 0.1s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Top Navigation / Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="9" stroke-opacity="0.4"></circle>
+                        <path stroke-linecap="round" d="M12 3a9 9 0 0 1 9 9"></path>
+                        <circle cx="8" cy="10" r="1.2" fill="currentColor"></circle>
+                        <circle cx="14.5" cy="14.5" r="1.2" fill="currentColor"></circle>
+                        <circle cx="11" cy="16" r="1.2" fill="currentColor"></circle>
+                        <circle cx="16.5" cy="8" r="1.2" fill="currentColor"></circle>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-tight">Monte Carlo Lab</h1>
+                    <p class="text-[11px] sm:text-xs text-slate-500 font-medium hidden sm:block">Interactive Stochastic Simulation Suite</p>
+                </div>
+            </div>
+
+            <!-- Mode Selector Tabs -->
+            <nav class="flex bg-slate-100 p-1 rounded-xl border border-slate-200/80 overflow-x-auto" aria-label="Simulation Modes">
+                <button data-mode="pi" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap bg-white text-indigo-600 shadow-sm">
+                    1. Dartboard π
+                </button>
+                <button data-mode="buffon" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap text-slate-600 hover:text-slate-900">
+                    2. Buffon's Needle
+                </button>
+                <button data-mode="galton" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap text-slate-600 hover:text-slate-900">
+                    3. Galton Walk
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- KPI Readout Cards -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" aria-label="Simulation Metrics">
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                <div class="text-xs font-medium text-slate-500 uppercase tracking-wider" id="kpi1-label">Total Trials</div>
+                <div class="mt-1 text-2xl sm:text-3xl font-bold font-mono text-slate-900 tracking-tight" id="kpi1-value">0</div>
+                <div class="mt-1 text-[11px] text-slate-400" id="kpi1-sub">Points dropped</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                <div class="text-xs font-medium text-slate-500 uppercase tracking-wider" id="kpi2-label">Inside Circle</div>
+                <div class="mt-1 text-2xl sm:text-3xl font-bold font-mono text-emerald-600 tracking-tight" id="kpi2-value">0</div>
+                <div class="mt-1 text-[11px] text-slate-400" id="kpi2-sub">Hits (r ≤ 1)</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                <div class="text-xs font-medium text-slate-500 uppercase tracking-wider" id="kpi3-label">Estimated π</div>
+                <div class="mt-1 text-2xl sm:text-3xl font-bold font-mono text-indigo-600 tracking-tight" id="kpi3-value">—</div>
+                <div class="mt-1 text-[11px] text-slate-400" id="kpi3-sub">Target: 3.14159</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                <div class="text-xs font-medium text-slate-500 uppercase tracking-wider" id="kpi4-label">% Error</div>
+                <div class="mt-1 text-2xl sm:text-3xl font-bold font-mono text-rose-500 tracking-tight" id="kpi4-value">—</div>
+                <div class="mt-1 text-[11px] text-slate-400" id="kpi4-sub">|est − π| / π</div>
+            </div>
+        </section>
+
+        <!-- Primary Grid: Visualization + Controls/Explanation -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- Left Column: Canvas Stage + Convergence Chart -->
+            <div class="lg:col-span-8 space-y-6">
+                <!-- Main Simulation Canvas Card -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-indigo-500" id="status-dot"></span>
+                            <h2 class="text-sm font-semibold text-slate-800" id="canvas-title">Unit Square &amp; Inscribed Quarter Circle</h2>
+                        </div>
+                        <span class="text-xs font-mono text-slate-500 bg-slate-50 px-2.5 py-1 rounded-md border border-slate-200/80" id="canvas-badge">4 × (Hits / Total)</span>
+                    </div>
+                    <div class="p-4 sm:p-6 bg-slate-50/50 flex justify-center items-center">
+                        <div class="w-full max-w-[540px] aspect-square relative rounded-xl overflow-hidden border border-slate-200 bg-white shadow-inner" id="canvas-wrapper">
+                            <canvas id="simCanvas" class="w-full h-full"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Live Convergence / Secondary Chart Card -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden" id="chart-card">
+                    <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+                        <h3 class="text-sm font-semibold text-slate-800" id="chart-title">Convergence to π Over Trials</h3>
+                        <div class="flex items-center gap-3 text-xs text-slate-500">
+                            <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-indigo-600 inline-block"></span> Estimate</span>
+                            <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 border-t-2 border-dashed border-rose-500 inline-block"></span> True π (3.14159)</span>
+                        </div>
+                    </div>
+                    <div class="p-4 h-48 sm:h-56 w-full relative">
+                        <canvas id="chartCanvas" class="w-full h-full"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Controls & Intuition -->
+            <div class="lg:col-span-4 space-y-6">
+
+                <!-- Controls Card -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-semibold text-slate-900">Simulation Controls</h3>
+                        <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600" id="state-label">Paused</span>
+                    </div>
+
+                    <!-- Primary Playback Buttons -->
+                    <div class="grid grid-cols-3 gap-2">
+                        <button id="btn-run" class="col-span-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors">
+                            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                            <span id="btn-run-text">Run</span>
+                        </button>
+                        <button id="btn-step" class="col-span-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition-colors">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7"/></svg>
+                            Step
+                        </button>
+                        <button id="btn-reset" class="col-span-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-600 border border-slate-200 text-xs sm:text-sm font-semibold transition-colors">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                            Reset
+                        </button>
+                    </div>
+
+                    <hr class="border-slate-100">
+
+                    <!-- Batch Size / Speed Slider -->
+                    <div class="space-y-2">
+                        <div class="flex justify-between text-xs font-medium">
+                            <label for="slider-batch" class="text-slate-700" id="batch-label">Batch Size (per frame)</label>
+                            <span class="font-mono text-indigo-600" id="batch-val">10</span>
+                        </div>
+                        <input type="range" id="slider-batch" min="1" max="100" value="10" class="w-full">
+                    </div>
+
+                    <!-- Mode-Specific Parameters -->
+                    <div id="mode-params" class="space-y-4">
+                        <!-- Dynamically populated based on active mode -->
+                    </div>
+                </div>
+
+                <!-- Educational Explanation Card -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
+                    <div class="flex items-center gap-2 text-indigo-600">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+                        </svg>
+                        <h3 class="text-sm font-semibold text-slate-900">Math &amp; Intuition</h3>
+                    </div>
+                    <div id="explanation-content" class="text-sm text-slate-600 leading-relaxed space-y-2.5">
+                        <!-- Dynamically populated -->
+                    </div>
+                </div>
+
+                <!-- Legend Card -->
+                <div class="bg-slate-900 text-slate-200 rounded-2xl p-4 text-xs space-y-2 shadow-sm">
+                    <div class="font-semibold text-white uppercase tracking-wider text-[10px]">Key Insight</div>
+                    <p class="leading-relaxed text-slate-300" id="key-insight">
+                        Monte Carlo methods trade exact analytical formulas for random sampling. By the Law of Large Numbers, increasing trials steadily reduces variance and converges toward the true value.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-200 bg-white mt-auto">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <span>Monte Carlo Lab &bull; Single-File Interactive HTML5 Canvas Simulation</span>
+            <span class="font-mono">Error scales as O(1 / &radic;N)</span>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * Monte Carlo Lab
+         * Self-contained interactive simulation engine for:
+         * 1. Estimate Pi (Dartboard)
+         * 2. Buffon's Needle
+         * 3. Galton Board / Random Walk Distribution
+         */
+
+        // ============================================================
+        // 1. State Management & Configuration
+        // ============================================================
+        const state = {
+            mode: 'pi',           // 'pi' | 'buffon' | 'galton'
+            running: false,
+            batchSize: 10,
+            rafId: null,
+
+            // Mode 1: Dartboard Pi
+            pi: {
+                total: 0,
+                hits: 0,
+                points: [],       // capped array for smooth redraw on resize
+                maxPoints: 15000,
+                history: []       // { n, est }
+            },
+
+            // Mode 2: Buffon's Needle
+            buffon: {
+                total: 0,
+                crosses: 0,
+                needleLength: 0.7,  // fraction of line spacing D (where D = 1 unit logically)
+                lineSpacing: 1.0,
+                needles: [],        // capped for rendering performance
+                maxNeedles: 2500,
+                history: []
+            },
+
+            // Mode 3: Galton Board / Random Walk
+            galton: {
+                rows: 12,
+                total: 0,
+                bins: [],
+                activeBalls: [],    // animating balls { x, y, step, binIndex, progress, path }
+                pRight: 0.5,        // bias probability of moving right
+                meanHistory: []
+            }
+        };
+
+        // DOM references
+        const simCanvas = document.getElementById('simCanvas');
+        const simCtx = simCanvas.getContext('2d');
+        const chartCanvas = document.getElementById('chartCanvas');
+        const chartCtx = chartCanvas.getContext('2d');
+
+        const tabBtns = document.querySelectorAll('.tab-btn');
+        const btnRun = document.getElementById('btn-run');
+        const btnRunText = document.getElementById('btn-run-text');
+        const btnStep = document.getElementById('btn-step');
+        const btnReset = document.getElementById('btn-reset');
+        const sliderBatch = document.getElementById('slider-batch');
+        const batchVal = document.getElementById('batch-val');
+        const batchLabel = document.getElementById('batch-label');
+        const modeParamsEl = document.getElementById('mode-params');
+        const explanationEl = document.getElementById('explanation-content');
+        const stateLabel = document.getElementById('state-label');
+        const statusDot = document.getElementById('status-dot');
+        const chartCard = document.getElementById('chart-card');
+
+        // KPI elements
+        const kpi = {
+            l1: document.getElementById('kpi1-label'), v1: document.getElementById('kpi1-value'), s1: document.getElementById('kpi1-sub'),
+            l2: document.getElementById('kpi2-label'), v2: document.getElementById('kpi2-value'), s2: document.getElementById('kpi2-sub'),
+            l3: document.getElementById('kpi3-label'), v3: document.getElementById('kpi3-value'), s3: document.getElementById('kpi3-sub'),
+            l4: document.getElementById('kpi4-label'), v4: document.getElementById('kpi4-value'), s4: document.getElementById('kpi4-sub'),
+        };
+
+        // ============================================================
+        // 2. Canvas Sizing (HiDPI / Responsive)
+        // ============================================================
+        function resizeCanvas(canvas, ctx) {
+            const rect = canvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            const width = Math.max(1, Math.floor(rect.width));
+            const height = Math.max(1, Math.floor(rect.height));
+            if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
+                canvas.width = width * dpr;
+                canvas.height = height * dpr;
+            }
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            return { width, height };
+        }
+
+        function handleResize() {
+            render();
+        }
+        window.addEventListener('resize', handleResize);
+
+        // ============================================================
+        // 3. UI Mode Switching & Content Injection
+        // ============================================================
+        const modeMeta = {
+            pi: {
+                title: 'Unit Square & Inscribed Quarter Circle',
+                badge: 'π ≈ 4 × (Hits / Total)',
+                chartTitle: 'Convergence to π Over Trials',
+                batchLabel: 'Points per Frame',
+                showChart: true,
+                insight: 'To cut the estimation error in half, you need roughly 4× as many random darts. That’s the famous O(1/√N) convergence rate of Monte Carlo integration.',
+                explanation: `
+                    <p>Imagine throwing darts blindly at a <strong>1 × 1 square</strong> with an inscribed quarter-circle of radius <strong>r = 1</strong>.</p>
+                    <p class="font-mono text-xs bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-slate-700">
+                        Area(circle/4) = πr² / 4 = π / 4<br>
+                        Area(square) = 1 × 1 = 1
+                    </p>
+                    <p>If points land uniformly at random, the fraction landing inside the circle (where <em>x² + y² ≤ 1</em>) approaches <strong>π / 4</strong>. Multiply that fraction by 4 to estimate π.</p>
+                `
+            },
+            buffon: {
+                title: "Buffon's Needle Drop Plane",
+                badge: 'π ≈ 2L / (P × D)',
+                chartTitle: 'Convergence to π Over Trials',
+                batchLabel: 'Needles per Frame',
+                showChart: true,
+                insight: 'Notice how Buffon’s Needle bridges pure geometry and probability. Shorter needles cross less often, increasing the variance of the π estimate.',
+                explanation: `
+                    <p>A classic 18th-century experiment: drop needles of length <strong>L</strong> randomly onto parallel horizontal lines spaced <strong>D</strong> apart (with <em>L ≤ D</em>).</p>
+                    <p class="font-mono text-xs bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-slate-700">
+                        P(crossing) = 2L / (πD)<br>
+                        ⇒ π ≈ 2L / (P × D)
+                    </p>
+                    <p>Highlighted <span class="text-rose-600 font-semibold">coral needles</span> intersect a line; <span class="text-slate-500 font-semibold">slate needles</span> do not. The random angle θ naturally introduces π into the probability.</p>
+                `
+            },
+            galton: {
+                title: 'Galton Board & Random Walk Histogram',
+                badge: 'Binomial → Normal Curve',
+                chartTitle: 'Observed vs. Theoretical Distribution',
+                batchLabel: 'Balls per Release',
+                showChart: false,
+                insight: 'Even though each individual ball makes a completely random sequence of left/right bounces, the collective outcome forms a predictable, smooth bell curve.',
+                explanation: `
+                    <p>Each falling ball executes a <strong>1D Random Walk</strong> across <strong>N</strong> rows of pegs. At every peg, it flips a coin to bounce right (probability <em>p</em>) or left (<em>1 − p</em>).</p>
+                    <p class="font-mono text-xs bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-slate-700">
+                        Mean μ = N × p<br>
+                        Std Dev σ = √(N × p × (1 − p))
+                    </p>
+                    <p>As more balls accumulate, the histogram illustrates the <strong>Central Limit Theorem</strong>, converging toward the dashed theoretical Gaussian (normal) curve.</p>
+                `
+            }
+        };
+
+        function switchMode(newMode) {
+            pause();
+            state.mode = newMode;
+
+            // Update tab active styles
+            tabBtns.forEach(btn => {
+                if (btn.dataset.mode === newMode) {
+                    btn.className = 'tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap bg-white text-indigo-600 shadow-sm';
+                } else {
+                    btn.className = 'tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap text-slate-600 hover:text-slate-900';
+                }
+            });
+
+            const meta = modeMeta[newMode];
+            document.getElementById('canvas-title').textContent = meta.title;
+            document.getElementById('canvas-badge').textContent = meta.badge;
+            document.getElementById('chart-title').textContent = meta.chartTitle;
+            batchLabel.textContent = meta.batchLabel;
+            explanationEl.innerHTML = meta.explanation;
+            document.getElementById('key-insight').textContent = meta.insight;
+            chartCard.style.display = meta.showChart ? 'block' : 'none';
+
+            // Adjust slider max for mode comfort
+            if (newMode === 'galton') {
+                sliderBatch.min = 1;
+                sliderBatch.max = 20;
+                state.batchSize = Math.min(state.batchSize, 5);
+                sliderBatch.value = state.batchSize;
+                batchVal.textContent = state.batchSize;
+            } else {
+                sliderBatch.min = 1;
+                sliderBatch.max = 100;
+                if (state.batchSize < 5) state.batchSize = 10;
+                sliderBatch.value = state.batchSize;
+                batchVal.textContent = state.batchSize;
+            }
+
+            renderModeParams();
+            if (newMode === 'galton' && state.galton.bins.length !== state.galton.rows + 1) {
+                resetCurrentMode();
+            } else {
+                updateKPIs();
+                render();
+            }
+        }
+
+        function renderModeParams() {
+            if (state.mode === 'pi') {
+                modeParamsEl.innerHTML = `
+                    <div class="text-xs text-slate-500 bg-slate-50 border border-slate-200/80 rounded-xl p-3">
+                        <span class="font-semibold text-slate-700">Tip:</span> Click or tap anywhere inside the square to manually drop a point and watch the estimate update.
+                    </div>
+                `;
+            } else if (state.mode === 'buffon') {
+                modeParamsEl.innerHTML = `
+                    <div class="space-y-2">
+                        <div class="flex justify-between text-xs font-medium">
+                            <label for="slider-needle" class="text-slate-700">Needle Length (L / D)</label>
+                            <span class="font-mono text-indigo-600" id="needle-val">${state.buffon.needleLength.toFixed(2)}</span>
+                        </div>
+                        <input type="range" id="slider-needle" min="0.2" max="1.0" step="0.05" value="${state.buffon.needleLength}" class="w-full">
+                        <p class="text-[11px] text-slate-400">Changing L/D resets the current Buffon experiment.</p>
+                    </div>
+                `;
+                document.getElementById('slider-needle').addEventListener('input', (e) => {
+                    const val = parseFloat(e.target.value);
+                    state.buffon.needleLength = val;
+                    document.getElementById('needle-val').textContent = val.toFixed(2);
+                    resetCurrentMode();
+                });
+            } else if (state.mode === 'galton') {
+                modeParamsEl.innerHTML = `
+                    <div class="space-y-4">
+                        <div class="space-y-2">
+                            <div class="flex justify-between text-xs font-medium">
+                                <label for="slider-rows" class="text-slate-700">Peg Rows (N)</label>
+                                <span class="font-mono text-indigo-600" id="rows-val">${state.galton.rows}</span>
+                            </div>
+                            <input type="range" id="slider-rows" min="6" max="18" step="2" value="${state.galton.rows}" class="w-full">
+                        </div>
+                        <div class="space-y-2">
+                            <div class="flex justify-between text-xs font-medium">
+                                <label for="slider-bias" class="text-slate-700">Right Bias (p)</label>
+                                <span class="font-mono text-indigo-600" id="bias-val">${state.galton.pRight.toFixed(2)}</span>
+                            </div>
+                            <input type="range" id="slider-bias" min="0.2" max="0.8" step="0.05" value="${state.galton.pRight}" class="w-full">
+                        </div>
+                    </div>
+                `;
+                document.getElementById('slider-rows').addEventListener('input', (e) => {
+                    state.galton.rows = parseInt(e.target.value, 10);
+                    document.getElementById('rows-val').textContent = state.galton.rows;
+                    resetCurrentMode();
+                });
+                document.getElementById('slider-bias').addEventListener('input', (e) => {
+                    state.galton.pRight = parseFloat(e.target.value);
+                    document.getElementById('bias-val').textContent = state.galton.pRight.toFixed(2);
+                    resetCurrentMode();
+                });
+            }
+        }
+
+        // ============================================================
+        // 4. Simulation Logic & Stepping
+        // ============================================================
+        function stepSimulation(countOverride) {
+            const count = countOverride || state.batchSize;
+
+            if (state.mode === 'pi') {
+                for (let i = 0; i < count; i++) {
+                    const x = Math.random();
+                    const y = Math.random();
+                    const hit = (x * x + y * y) <= 1;
+                    state.pi.total++;
+                    if (hit) state.pi.hits++;
+                    if (state.pi.points.length < state.pi.maxPoints) {
+                        state.pi.points.push({ x, y, hit });
+                    }
+                }
+                const est = (4 * state.pi.hits) / state.pi.total;
+                recordHistory(state.pi.history, state.pi.total, est);
+            } else if (state.mode === 'buffon') {
+                const L = state.buffon.needleLength;
+                const numLines = 5;
+                for (let i = 0; i < count; i++) {
+                    // Center position in logical space [0, numLines] x [0, numLines]
+                    const cx = 0.5 + Math.random() * (numLines - 1);
+                    const cy = Math.random() * numLines;
+                    const theta = Math.random() * Math.PI;
+                    const dx = (L / 2) * Math.cos(theta);
+                    const dy = (L / 2) * Math.sin(theta);
+                    const y1 = cy - dy;
+                    const y2 = cy + dy;
+
+                    // Crosses a horizontal integer line if floor(y1) !== floor(y2)
+                    const cross = Math.floor(y1) !== Math.floor(y2);
+                    state.buffon.total++;
+                    if (cross) state.buffon.crosses++;
+
+                    state.buffon.needles.push({ cx, cy, dx, dy, cross });
+                    if (state.buffon.needles.length > state.buffon.maxNeedles) {
+                        state.buffon.needles.shift();
+                    }
+                }
+                if (state.buffon.crosses > 0) {
+                    const prob = state.buffon.crosses / state.buffon.total;
+                    const est = (2 * L) / prob;
+                    recordHistory(state.buffon.history, state.buffon.total, est);
+                }
+            } else if (state.mode === 'galton') {
+                // Spawn balls into active animation queue
+                for (let i = 0; i < count; i++) {
+                    const path = [];
+                    let pos = 0;
+                    for (let r = 0; r < state.galton.rows; r++) {
+                        const dir = Math.random() < state.galton.pRight ? 1 : 0;
+                        path.push(dir);
+                        pos += dir;
+                    }
+                    state.galton.activeBalls.push({
+                        step: 0,
+                        progress: 0,
+                        col: 0,
+                        path,
+                        finalBin: pos
+                    });
+                }
+            }
+
+            updateKPIs();
+        }
+
+        function recordHistory(arr, n, est) {
+            if (!Number.isFinite(est)) return;
+            arr.push({ n, est });
+            // Keep chart performant by downsampling slightly if huge
+            if (arr.length > 350) {
+                arr.splice(0, arr.length - 350);
+            }
+        }
+
+        function updateGaltonPhysics() {
+            const speed = 0.22; // step progress per frame
+            for (let i = state.galton.activeBalls.length - 1; i >= 0; i--) {
+                const b = state.galton.activeBalls[i];
+                b.progress += speed;
+                if (b.progress >= 1) {
+                    b.progress = 0;
+                    b.col += b.path[b.step];
+                    b.step++;
+                    if (b.step >= state.galton.rows) {
+                        // Landed in bin
+                        state.galton.bins[b.finalBin]++;
+                        state.galton.total++;
+                        state.galton.activeBalls.splice(i, 1);
+                    }
+                }
+            }
+        }
+
+        function resetCurrentMode() {
+            pause();
+            if (state.mode === 'pi') {
+                state.pi.total = 0;
+                state.pi.hits = 0;
+                state.pi.points = [];
+                state.pi.history = [];
+            } else if (state.mode === 'buffon') {
+                state.buffon.total = 0;
+                state.buffon.crosses = 0;
+                state.buffon.needles = [];
+                state.buffon.history = [];
+            } else if (state.mode === 'galton') {
+                state.galton.total = 0;
+                state.galton.bins = new Array(state.galton.rows + 1).fill(0);
+                state.galton.activeBalls = [];
+            }
+            updateKPIs();
+            render();
+        }
+
+        // ============================================================
+        // 5. KPI Readout Updates
+        // ============================================================
+        function updateKPIs() {
+            if (state.mode === 'pi') {
+                const { total, hits } = state.pi;
+                const est = total > 0 ? (4 * hits) / total : null;
+                const err = est !== null ? (Math.abs(est - Math.PI) / Math.PI) * 100 : null;
+
+                kpi.l1.textContent = 'Total Trials';
+                kpi.v1.textContent = total.toLocaleString();
+                kpi.s1.textContent = 'Points dropped';
+
+                kpi.l2.textContent = 'Inside Circle';
+                kpi.v2.textContent = hits.toLocaleString();
+                kpi.s2.textContent = total > 0 ? `${((hits / total) * 100).toFixed(1)}% hit rate` : 'Hits (x² + y² ≤ 1)';
+
+                kpi.l3.textContent = 'Estimated π';
+                kpi.v3.textContent = est !== null ? est.toFixed(5) : '—';
+                kpi.s3.textContent = 'Target: 3.14159';
+
+                kpi.l4.textContent = '% Error';
+                kpi.v4.textContent = err !== null ? `${err.toFixed(3)}%` : '—';
+                kpi.s4.textContent = '|est − π| / π';
+            } else if (state.mode === 'buffon') {
+                const { total, crosses, needleLength } = state.buffon;
+                const est = crosses > 0 ? (2 * needleLength) / (crosses / total) : null;
+                const err = est !== null ? (Math.abs(est - Math.PI) / Math.PI) * 100 : null;
+
+                kpi.l1.textContent = 'Needles Dropped';
+                kpi.v1.textContent = total.toLocaleString();
+                kpi.s1.textContent = `L / D = ${needleLength.toFixed(2)}`;
+
+                kpi.l2.textContent = 'Crossings';
+                kpi.v2.textContent = crosses.toLocaleString();
+                kpi.s2.textContent = total > 0 ? `${((crosses / total) * 100).toFixed(1)}% crossed` : 'Line intersections';
+
+                kpi.l3.textContent = 'Estimated π';
+                kpi.v3.textContent = est !== null ? est.toFixed(5) : '—';
+                kpi.s3.textContent = '2L / (P × D)';
+
+                kpi.l4.textContent = '% Error';
+                kpi.v4.textContent = err !== null ? `${err.toFixed(3)}%` : '—';
+                kpi.s4.textContent = '|est − π| / π';
+            } else if (state.mode === 'galton') {
+                const { total, bins, rows, pRight } = state.galton;
+                const theoryMean = rows * pRight;
+                let obsMean = null;
+                if (total > 0) {
+                    let sum = 0;
+                    for (let i = 0; i < bins.length; i++) sum += i * bins[i];
+                    obsMean = sum / total;
+                }
+                const err = obsMean !== null ? (Math.abs(obsMean - theoryMean) / theoryMean) * 100 : null;
+
+                kpi.l1.textContent = 'Balls Landed';
+                kpi.v1.textContent = total.toLocaleString();
+                kpi.s1.textContent = `${state.galton.activeBalls.length} falling`;
+
+                kpi.l2.textContent = 'Theoretical Mean';
+                kpi.v2.textContent = theoryMean.toFixed(2);
+                kpi.s2.textContent = `N × p (${rows} × ${pRight.toFixed(2)})`;
+
+                kpi.l3.textContent = 'Observed Mean';
+                kpi.v3.textContent = obsMean !== null ? obsMean.toFixed(3) : '—';
+                kpi.s3.textContent = 'Bin center average';
+
+                kpi.l4.textContent = 'Mean % Error';
+                kpi.v4.textContent = err !== null ? `${err.toFixed(2)}%` : '—';
+                kpi.s4.textContent = '|obs − μ| / μ';
+            }
+        }
+
+        // ============================================================
+        // 6. Canvas Rendering
+        // ============================================================
+        function render() {
+            const { width, height } = resizeCanvas(simCanvas, simCtx);
+            simCtx.clearRect(0, 0, width, height);
+
+            if (state.mode === 'pi') {
+                renderPi(width, height);
+                renderConvergenceChart(state.pi.history);
+            } else if (state.mode === 'buffon') {
+                renderBuffon(width, height);
+                renderConvergenceChart(state.buffon.history);
+            } else if (state.mode === 'galton') {
+                renderGalton(width, height);
+            }
+        }
+
+        function renderPi(w, h) {
+            const ctx = simCtx;
+            // Draw soft background quadrant fill
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(0, 0, w, h);
+
+            // Quarter circle fill (centered at bottom-left: (0, h))
+            ctx.beginPath();
+            ctx.moveTo(0, h);
+            ctx.arc(0, h, w, -Math.PI / 2, 0);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(16, 185, 129, 0.08)';
+            ctx.fill();
+
+            // Subtle grid lines
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+            ctx.lineWidth = 1;
+            for (let i = 1; i < 4; i++) {
+                const pos = (w / 4) * i;
+                ctx.beginPath(); ctx.moveTo(pos, 0); ctx.lineTo(pos, h); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, pos); ctx.lineTo(w, pos); ctx.stroke();
+            }
+
+            // Draw points
+            const r = w > 350 ? 2.6 : 2;
+            for (let i = 0; i < state.pi.points.length; i++) {
+                const p = state.pi.points[i];
+                const px = p.x * w;
+                const py = h - p.y * h;
+                ctx.fillStyle = p.hit ? 'rgba(16, 185, 129, 0.78)' : 'rgba(99, 102, 241, 0.6)';
+                ctx.beginPath();
+                ctx.arc(px, py, r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Crisp quarter-circle arc border
+            ctx.beginPath();
+            ctx.arc(0, h, w, -Math.PI / 2, 0);
+            ctx.strokeStyle = '#059669';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            // Axis labels
+            ctx.fillStyle = '#475569';
+            ctx.font = '500 11px JetBrains Mono, monospace';
+            ctx.fillText('(0,0)', 8, h - 8);
+            ctx.fillText('(1,0)', w - 42, h - 8);
+            ctx.fillText('(0,1)', 8, 18);
+        }
+
+        function renderBuffon(w, h) {
+            const ctx = simCtx;
+            const numLines = 5;
+            const spacing = h / numLines;
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+
+            // Draw parallel horizontal lines
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 2;
+            for (let i = 0; i <= numLines; i++) {
+                const y = i * spacing;
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(w, y);
+                ctx.stroke();
+            }
+
+            // Draw needles
+            ctx.lineCap = 'round';
+            for (let i = 0; i < state.buffon.needles.length; i++) {
+                const n = state.buffon.needles[i];
+                const x1 = (n.cx - n.dx) * (w / numLines);
+                const y1 = (n.cy - n.dy) * spacing;
+                const x2 = (n.cx + n.dx) * (w / numLines);
+                const y2 = (n.cy + n.dy) * spacing;
+
+                ctx.strokeStyle = n.cross ? 'rgba(244, 63, 94, 0.85)' : 'rgba(100, 116, 139, 0.45)';
+                ctx.lineWidth = n.cross ? 2.2 : 1.5;
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+            }
+        }
+
+        function renderGalton(w, h) {
+            const ctx = simCtx;
+            const rows = state.galton.rows;
+            const bins = state.galton.bins;
+            const numBins = rows + 1;
+
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(0, 0, w, h);
+
+            const topPad = 36;
+            const pegAreaH = h * 0.56;
+            const binAreaTop = topPad + pegAreaH + 14;
+            const binAreaH = h - binAreaTop - 24;
+            const rowStep = pegAreaH / rows;
+            const colStep = Math.min(w * 0.88 / numBins, rowStep * 1.15);
+            const centerX = w / 2;
+
+            // Helper for peg coordinates
+            function pegXY(r, c) {
+                const x = centerX + (c - r / 2) * colStep;
+                const y = topPad + r * rowStep;
+                return { x, y };
+            }
+
+            // Draw pegs
+            ctx.fillStyle = '#94a3b8';
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c <= r; c++) {
+                    const { x, y } = pegXY(r, c);
+                    ctx.beginPath();
+                    ctx.arc(x, y, Math.max(2.5, colStep * 0.12), 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // Draw active falling balls
+            ctx.fillStyle = '#4f46e5';
+            for (let i = 0; i < state.galton.activeBalls.length; i++) {
+                const b = state.galton.activeBalls[i];
+                const curr = pegXY(b.step, b.col);
+                const next = pegXY(b.step + 1, b.col + b.path[b.step]);
+                const t = b.progress;
+                // Slight parabolic bounce arc
+                const bx = curr.x + (next.x - curr.x) * t;
+                const by = curr.y + (next.y - curr.y) * t - Math.sin(t * Math.PI) * (rowStep * 0.28);
+
+                ctx.beginPath();
+                ctx.arc(bx, by, Math.max(3.5, colStep * 0.18), 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Draw histogram bars
+            const maxBin = Math.max(1, ...bins);
+            const barW = Math.max(4, colStep * 0.82);
+
+            for (let i = 0; i < numBins; i++) {
+                const barX = centerX + (i - rows / 2) * colStep - barW / 2;
+                const barH = (bins[i] / maxBin) * binAreaH;
+                const barY = h - 22 - barH;
+
+                ctx.fillStyle = '#4f46e5';
+                ctx.beginPath();
+                ctx.roundRect(barX, barY, barW, barH, [4, 4, 0, 0]);
+                ctx.fill();
+
+                // Baseline label
+                if (numBins <= 15 || i % 2 === 0) {
+                    ctx.fillStyle = '#64748b';
+                    ctx.font = '500 10px JetBrains Mono, monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(i, barX + barW / 2, h - 7);
+                }
+            }
+
+            // Overlay theoretical binomial curve if we have landed balls
+            if (state.galton.total > 0) {
+                const p = state.galton.pRight;
+                ctx.beginPath();
+                ctx.strokeStyle = '#f43f5e';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 4]);
+
+                // Compute binomial probabilities
+                const probs = [];
+                let maxProb = 0;
+                for (let k = 0; k <= rows; k++) {
+                    const prob = binomialPMF(rows, k, p);
+                    probs.push(prob);
+                    if (prob > maxProb) maxProb = prob;
+                }
+
+                for (let k = 0; k <= rows; k++) {
+                    const x = centerX + (k - rows / 2) * colStep;
+                    const expectedCount = probs[k] * state.galton.total;
+                    const y = h - 22 - (expectedCount / Math.max(maxBin, maxProb * state.galton.total)) * binAreaH;
+                    if (k === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+            ctx.textAlign = 'left';
+        }
+
+        function binomialPMF(n, k, p) {
+            let coeff = 1;
+            for (let i = 1; i <= k; i++) {
+                coeff *= (n - i + 1) / i;
+            }
+            return coeff * Math.pow(p, k) * Math.pow(1 - p, n - k);
+        }
+
+        function renderConvergenceChart(history) {
+            const { width: w, height: h } = resizeCanvas(chartCanvas, chartCtx);
+            const ctx = chartCtx;
+            ctx.clearRect(0, 0, w, h);
+
+            const padL = 44, padR = 16, padT = 14, padB = 26;
+            const plotW = w - padL - padR;
+            const plotH = h - padT - padB;
+
+            // Dynamic Y range centered around π
+            const minY = 2.6;
+            const maxY = 3.7;
+            const toY = (val) => {
+                const clamped = Math.max(minY, Math.min(maxY, val));
+                return padT + plotH - ((clamped - minY) / (maxY - minY)) * plotH;
+            };
+
+            // Grid lines & Y-axis labels
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1;
+            ctx.fillStyle = '#64748b';
+            ctx.font = '500 10px JetBrains Mono, monospace';
+            ctx.textAlign = 'right';
+            [2.6, 2.9, 3.14159, 3.4, 3.7].forEach(val => {
+                const y = toY(val);
+                ctx.beginPath();
+                ctx.moveTo(padL, y);
+                ctx.lineTo(w - padR, y);
+                ctx.stroke();
+                ctx.fillText(val === 3.14159 ? 'π' : val.toFixed(1), padL - 6, y + 3);
+            });
+
+            // Dashed target line at true π
+            const piY = toY(Math.PI);
+            ctx.strokeStyle = '#f43f5e';
+            ctx.lineWidth = 1.75;
+            ctx.setLineDash([6, 4]);
+            ctx.beginPath();
+            ctx.moveTo(padL, piY);
+            ctx.lineTo(w - padR, piY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            if (history.length < 2) {
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '500 12px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('Run or step the simulation to plot convergence', padL + plotW / 2, padT + plotH / 2);
+                ctx.textAlign = 'left';
+                return;
+            }
+
+            // Plot estimate line
+            ctx.beginPath();
+            ctx.strokeStyle = '#4f46e5';
+            ctx.lineWidth = 2;
+            const nMin = history[0].n;
+            const nMax = Math.max(nMin + 1, history[history.length - 1].n);
+
+            for (let i = 0; i < history.length; i++) {
+                const x = padL + ((history[i].n - nMin) / (nMax - nMin)) * plotW;
+                const y = toY(history[i].est);
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            // X-axis endpoints
+            ctx.fillStyle = '#64748b';
+            ctx.font = '500 10px JetBrains Mono, monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText(`N=${nMin.toLocaleString()}`, padL, h - 6);
+            ctx.textAlign = 'right';
+            ctx.fillText(`N=${nMax.toLocaleString()}`, w - padR, h - 6);
+            ctx.textAlign = 'left';
+        }
+
+        // ============================================================
+        // 7. Animation Loop & Event Listeners
+        // ============================================================
+        function loop() {
+            if (!state.running) return;
+            stepSimulation();
+            if (state.mode === 'galton') {
+                updateGaltonPhysics();
+            }
+            render();
+            state.rafId = requestAnimationFrame(loop);
+        }
+
+        function run() {
+            if (state.running) return;
+            state.running = true;
+            btnRunText.textContent = 'Pause';
+            stateLabel.textContent = 'Running';
+            stateLabel.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+            statusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse';
+            loop();
+        }
+
+        function pause() {
+            state.running = false;
+            if (state.rafId) cancelAnimationFrame(state.rafId);
+            btnRunText.textContent = 'Run';
+            stateLabel.textContent = 'Paused';
+            stateLabel.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600';
+            statusDot.className = 'w-2.5 h-2.5 rounded-full bg-indigo-500';
+        }
+
+        // Controls listeners
+        tabBtns.forEach(btn => btn.addEventListener('click', () => switchMode(btn.dataset.mode)));
+
+        btnRun.addEventListener('click', () => {
+            if (state.running) pause();
+            else run();
+        });
+
+        btnStep.addEventListener('click', () => {
+            pause();
+            stepSimulation(state.mode === 'galton' ? Math.min(3, state.batchSize) : state.batchSize);
+            if (state.mode === 'galton') {
+                // Fast-forward balls briefly so user sees immediate motion on single step
+                const animStep = () => {
+                    if (state.galton.activeBalls.length > 0 && !state.running) {
+                        updateGaltonPhysics();
+                        updateKPIs();
+                        render();
+                        requestAnimationFrame(animStep);
+                    }
+                };
+                animStep();
+            } else {
+                render();
+            }
+        });
+
+        btnReset.addEventListener('click', resetCurrentMode);
+
+        sliderBatch.addEventListener('input', (e) => {
+            state.batchSize = parseInt(e.target.value, 10);
+            batchVal.textContent = state.batchSize;
+        });
+
+        // Allow direct click-to-drop in Pi Dartboard mode
+        simCanvas.addEventListener('click', (e) => {
+            if (state.mode !== 'pi') return;
+            const rect = simCanvas.getBoundingClientRect();
+            const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            const y = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height));
+            const hit = (x * x + y * y) <= 1;
+            state.pi.total++;
+            if (hit) state.pi.hits++;
+            if (state.pi.points.length < state.pi.maxPoints) {
+                state.pi.points.push({ x, y, hit });
+            }
+            recordHistory(state.pi.history, state.pi.total, (4 * state.pi.hits) / state.pi.total);
+            updateKPIs();
+            render();
+        });
+
+        // Initialize on load
+        window.onload = function () {
+            state.galton.bins = new Array(state.galton.rows + 1).fill(0);
+            switchMode('pi');
+        };
+    </script>
+</body>
+</html>
