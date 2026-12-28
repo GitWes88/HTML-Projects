@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess Game Replay Studio</title>
+<meta name="claude:search" content="Replay a chess game from PGN notation, such as a chess.com export, with pieces that slide across the board. Add player names, date, context and per-move notes in a widescreen layout made for video recording. A PGN viewer for chess history videos.">
+<style>
+:root{--bg:#121417;--panel:#1b1f24;--line:#2e343c;--ink:#eee9df;--dim:#9aa0a8;--gold:#d8ae5e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
+button,input,textarea{font:inherit;color:inherit}
+button,input[type=text],textarea,.file{background:#242a31;border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+button,.file{cursor:pointer}
+button:hover,.file:hover{border-color:var(--gold)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.primary{background:var(--gold);border-color:var(--gold);color:#1a1408;font-weight:600}
+</style>
+</head>
+<body>
+
+<style>
+#viewport{position:relative;margin:12px auto;overflow:hidden}
+#stage{position:absolute;top:0;left:0;width:1920px;height:1080px;transform-origin:0 0;background:radial-gradient(circle at 25% 40%,#23272e,#101215 75%);display:flex;gap:56px;padding:40px 56px}
+#left{width:880px;flex:none;display:flex;flex-direction:column;gap:14px}
+.player{position:relative;height:46px;display:flex;align-items:center;justify-content:center;gap:14px;font:600 32px/1 Georgia,serif;white-space:nowrap;padding:0 110px}
+.player i{width:24px;height:24px;border-radius:50%;border:2px solid #aaa;flex:none}
+.player span{overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+.player.turn::after{content:"to move";font:500 18px system-ui;color:var(--gold);position:absolute;right:0}
+#frame{width:880px;height:880px;padding:22px;border-radius:10px;background:#3b2313 center/cover;box-shadow:0 24px 60px #000a,inset 0 0 0 2px #a9784a,inset 0 0 18px #0008}
+#board{position:relative;width:100%;height:100%;box-shadow:0 0 0 3px #1d1008,0 0 0 4px #c8995f}
+.sq,.pc{position:absolute;width:12.5%;height:12.5%}
+.sq{background:#e3c08a var(--wl);background-size:800% 800%;box-shadow:inset 0 0 0 .5px #0004}.sq.d{background-color:#80502e;background-image:var(--wd)}
+.sq.last::after{content:"";position:absolute;inset:0;background:#f4d03f70}
+.sq.check::after{content:"";position:absolute;inset:0;background:radial-gradient(#e33c,#e330 70%)}
+.coord{position:absolute;font:600 17px system-ui;color:#5c3a20;z-index:1}.d .coord{color:#f3e0bd}
+.coord.f{right:6px;bottom:3px}.coord.r{left:6px;top:3px}
+.pc{left:0;top:0;z-index:2;transition-property:transform,opacity;transition-timing-function:cubic-bezier(.4,0,.2,1)}
+.pc svg{width:100%;height:100%;display:block;filter:drop-shadow(2px 5px 3px #0007)}
+.pc .wg>*{fill:url(#gw);stroke:#4a3222;stroke-width:2;stroke-linejoin:round}
+.pc .bg>*{fill:url(#gb);stroke:#0c0807;stroke-width:2;stroke-linejoin:round}
+.pc g>.d{fill:none;stroke-width:2.2;stroke-linecap:round}.pc g>.h{fill:none;stroke-width:3;stroke-linecap:round}
+.pc .wg>.d{stroke:#8a6a4c}.pc .bg>.d{stroke:#a99784}.pc .wg>.h{stroke:#fff}.pc .bg>.h{stroke:#ffffff45}
+.pc .wg>.e{fill:#3a271b;stroke:none}.pc .bg>.e{fill:#e8dcc8;stroke:none}
+.photo{display:none;width:210px;flex:none;align-self:center;text-align:center}
+.photo img{display:block;width:210px;height:280px;object-fit:cover;object-position:50% 25%;border:6px solid #6b4426;border-radius:8px;box-shadow:0 0 0 2px #c8995f,0 14px 30px #0008}
+.photo figcaption{margin-top:12px;font:600 20px system-ui;color:var(--dim);letter-spacing:.14em;text-transform:uppercase}
+.photo{margin:0}
+#stage.photos{gap:20px;padding:40px}
+#stage.photos .photo{display:block}#stage.photos .photo.none{visibility:hidden}
+#stage.photos #left,#stage.photos #frame{width:840px}#stage.photos #frame{height:840px}
+#stage.photos #left{justify-content:center}
+#stage.photos #right{margin-left:16px}
+#right{flex:1;min-width:0;display:flex;flex-direction:column;gap:18px;padding:6px 0}
+#title{font:700 52px/1.15 Georgia,serif;margin:0;overflow-wrap:break-word}
+#date{color:var(--gold);font-size:28px;margin-top:8px}
+#ctxbox{flex:1;min-height:0;overflow:hidden;border-top:2px solid var(--line);padding-top:22px}
+#ctx{font:30px/1.5 Georgia,serif;white-space:pre-wrap;overflow-wrap:break-word;color:#d9d4ca}
+#note{display:none;visibility:hidden;flex:none;height:140px;background:#2a2418;border-left:6px solid var(--gold);padding:16px 22px;font:28px/1.4 Georgia,serif;white-space:pre-wrap;overflow:hidden}
+#movebox{height:340px;flex:none;border-top:2px solid var(--line);padding-top:12px}
+#moves{height:100%;overflow:hidden;position:relative;font-size:34px}
+#moves div{display:grid;grid-template-columns:80px 1fr 1fr;height:54px;align-items:center;max-width:520px}
+#moves b{color:var(--dim);font-weight:400}
+#moves span{padding:0 10px;border-radius:6px;justify-self:start}#moves span.on{background:var(--gold);color:#1a1408;font-weight:700}
+#result{font:700 30px Georgia,serif;color:var(--gold);height:36px}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="gw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fffdf6"/><stop offset=".45" stop-color="#f8ecd4"/><stop offset="1" stop-color="#c9ac83"/></linearGradient>
+<linearGradient id="gb" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5a4a41"/><stop offset=".45" stop-color="#2e2420"/><stop offset="1" stop-color="#100b09"/></linearGradient>
+</defs></svg>
+<div id="viewport">
+  <div id="stage">
+    <figure class="photo" id="phW"><img alt="White player"><figcaption>White</figcaption></figure>
+    <div id="left">
+      <div class="player" id="pTop"><i></i><span></span></div>
+      <div id="frame"><div id="board"></div></div>
+      <div class="player" id="pBot"><i></i><span></span></div>
+    </div>
+    <figure class="photo" id="phB"><img alt="Black player"><figcaption>Black</figcaption></figure>
+    <div id="right">
+      <div><h1 id="title"></h1><div id="date"></div></div>
+      <div id="ctxbox"><div id="ctx"></div></div>
+      <div id="note"></div>
+      <div id="result"></div>
+      <div id="movebox"><div id="moves"></div></div>
+    </div>
+  </div>
+</div>
+
+<style>
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px 48px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}
+#seek{width:100%;accent-color:var(--gold);margin:12px 0}
+.sliders{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:center;margin:12px 0;color:var(--dim)}
+.sliders label{display:flex;gap:8px;align-items:center}
+.sliders input[type=range]{accent-color:var(--gold)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-top:20px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+section h2{margin:0 0 8px;font-size:17px}
+section label{display:block;color:var(--dim);font-size:13px;margin:10px 0 0}
+section input[type=text],textarea{width:100%;margin-top:3px;color:var(--ink)}
+textarea{resize:vertical;min-height:110px}
+.hint{color:var(--dim);font-size:13px;margin:8px 0}
+#msg{min-height:1.4em;margin:8px 0 0}
+body.present{overflow:hidden;background:#000;cursor:none}
+body.present .wrap{display:none}
+body.present #viewport{position:fixed;inset:0;margin:auto}
+#bGo{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10;font-size:28px;padding:18px 44px;border-radius:50px;cursor:pointer;box-shadow:0 10px 40px #000c}
+#bGo:hover{filter:brightness(1.1)}
+body.present.ready{cursor:auto}body.present.ready #bGo{display:block}
+</style>
+<button id="bGo" class="primary">▶ Play</button>
+<div class="wrap">
+  <div class="bar">
+    <button id="bStart" title="Home">⏮ Start</button>
+    <button id="bPrev" title="Left arrow">◀ Back</button>
+    <button id="bPlay" class="primary" title="Space">▶ Play</button>
+    <button id="bNext" title="Right arrow">Next ▶</button>
+    <button id="bEnd" title="End">End ⏭</button>
+    <button id="bFlip">Flip board</button>
+    <button id="bPresent" class="primary">Recording view</button>
+  </div>
+  <input type="range" id="seek" min="0" value="0" aria-label="Position in game">
+  <div class="sliders">
+    <label>Pause between moves <input type="range" id="pause" min="0.2" max="15" step="0.1" value="1.5"><output id="pauseOut"></output></label>
+    <label>Slide time <input type="range" id="slide" min="0.15" max="2" step="0.05" value="0.6"><output id="slideOut"></output></label>
+    <label>Extra pause on noted moves <input type="range" id="extra" min="0" max="20" step="0.5" value="3"><output id="extraOut"></output></label>
+    <label><input type="checkbox" id="sound" checked> Move sounds</label>
+  </div>
+  <p class="hint" style="text-align:center">Recording view hides these controls and shows one Play button, which disappears once pressed. Space plays or pauses, arrows step, Esc (or double-click the picture) returns.</p>
+
+  <div class="grid">
+    <section>
+      <h2>1. Game</h2>
+      <label class="file">Upload a .pgn or .txt file<input type="file" id="file" accept=".pgn,.txt,text/plain" hidden></label>
+      <label>or paste the PGN from chess.com
+        <textarea id="pgn" spellcheck="false" rows="7"></textarea></label>
+      <p><button id="bLoad" class="primary">Load game</button></p>
+      <div id="msg" role="status"></div>
+    </section>
+    <section>
+      <h2>2. Titles</h2>
+      <label>Video title<input type="text" id="fTitle"></label>
+      <label>White player<input type="text" id="fWhite"></label>
+      <label>Black player<input type="text" id="fBlack"></label>
+      <label>Date of the game<input type="text" id="fDate"></label>
+      <p class="hint">Player pictures (optional). They appear beside the board.</p>
+      <p class="bar" style="justify-content:flex-start"><label class="file">White's picture<input type="file" id="imgW" accept="image/*" hidden></label><button id="rmW">Remove</button></p>
+      <p class="bar" style="justify-content:flex-start"><label class="file">Black's picture<input type="file" id="imgB" accept="image/*" hidden></label><button id="rmB">Remove</button></p>
+      <div class="hint" id="imgMsg" role="status"></div>
+    </section>
+    <section>
+      <h2>3. Story</h2>
+      <label>Context (shown the whole game)<textarea id="fCtx" rows="6"></textarea></label>
+      <label>Move notes (one per line)<textarea id="fNotes" rows="6"></textarea></label>
+      <p class="hint">Write <b>10w: text</b> for White's 10th move, <b>10b: text</b> for Black's, or <b>0: text</b> before the first move. Each note appears when its move is played.</p>
+    </section>
+  </div>
+</div>
+
+<script type="module">
+import {Chess} from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js";
+
+/* Original piece drawings on a 100x100 grid. Classes: d = detail line, h = highlight, e = eye. */
+const base = '<path d="M20 94v-4q0-5 6-5h48q6 0 6 5v4q0 2-3 2H23q-3 0-3-2z"/><path d="M25 85q0-7 8-8h34q8 1 8 8z"/>';
+const collar = (y,w) => `<rect x="${50-w/2}" y="${y}" width="${w}" height="6" rx="3"/>`;
+const SHAPES = {
+  p: base+'<path d="M33 77C42 70 44 60 43 49h14c-1 11 1 21 10 28z"/>'+collar(45,32)+'<circle cx="50" cy="32" r="14"/><path class="h" d="M42 30q1-7 8-9M40 72q6-7 7-18"/>',
+  r: base+'<path d="M31 77q5-5 6-11l2-27h22l2 27q1 6 6 11z"/>'+collar(34,38)+'<path d="M28 34V15h11v7h6v-7h10v7h6v-7h11v19z"/><path class="d" d="M38 66h24M39 45h22"/><path class="h" d="M33 20v10M43 45l-2 24"/>',
+  n: base+'<path d="M29 77C27 63 40 58 46 48c-5 0-9 2-12 5-2 6-7 8-12 5-6-4-5-10 0-15l13-18q3-5 9-7l1-11q7 3 10 10C72 20 82 36 79 55q-2 11-6 22z"/><circle class="e" cx="43" cy="28" r="3"/><circle class="e" cx="23" cy="49" r="1.8"/><path class="d" d="M56 19C71 29 75 52 66 72M58 30q8 3 12 0M62 42q7 3 11 1M63 54q6 3 11 2M25 55q5-1 8-4M48 49q6-4 7-11"/><path class="h" d="M28 42l11-15M35 70q3-8 11-14"/>',
+  b: base+'<path d="M33 77c8-6 10-13 10-19h14c0 6 2 13 10 19z"/>'+collar(54,34)+'<path d="M50 15C37 25 31 37 34 46q2 6 6 8h20q4-2 6-8c3-9-3-21-16-31z"/><circle cx="50" cy="11" r="5.5"/><path class="d" d="M59 27L47 42M38 72h24"/><path class="h" d="M40 45q-4-9 7-21"/>',
+  q: base+'<path d="M32 77c9-9 10-22 8-33h20c-2 11-1 24 8 33z"/>'+collar(41,38)+'<path d="M33 41L21 22l15 9 3-18 11 16 11-16 3 18 15-9-12 19z"/><circle cx="21" cy="20" r="4.5"/><circle cx="39" cy="11" r="4.5"/><circle cx="61" cy="11" r="4.5"/><circle cx="79" cy="20" r="4.5"/><circle cx="50" cy="24" r="4"/><path class="d" d="M35 71h30M38 36h24"/><path class="h" d="M44 49q1 13-6 22"/>',
+  k: base+'<path d="M32 77c9-9 10-20 8-31h20c-2 11-1 22 8 31z"/>'+collar(43,40)+'<path d="M35 43l-6-17q10-7 21-4 11-3 21 4l-6 17z"/><path d="M46 3h8v7h8v8h-8v7h-8v-7h-8v-8h8z"/><path class="d" d="M35 71h30M37 37h26"/><path class="h" d="M44 51q1 11-6 20M35 29q4-3 9-2"/>'
+};
+const svg = (color,type) => `<svg viewBox="0 0 100 100"><g class="${color}g">${SHAPES[type]}</g></svg>`;
+
+/* ---------- wood grain, drawn once ---------- */
+function wood(base,ink,seed){
+  const c = document.createElement("canvas"); c.width = c.height = 1024;
+  const g = c.getContext("2d");
+  const rnd = () => (seed = seed*16807 % 2147483647) / 2147483647;
+  g.fillStyle = base; g.fillRect(0,0,1024,1024);
+  for (let i=0;i<90;i++){ // broad bands
+    g.fillStyle = rnd()<.5 ? `rgba(${ink},${rnd()*.1})` : `rgba(255,230,190,${rnd()*.09})`;
+    g.fillRect(rnd()*1024,0,8+rnd()*50,1024);
+  }
+  for (let i=0;i<520;i++){ // grain lines
+    const x = rnd()*1064-20, amp = 2+rnd()*9, len = 90+rnd()*120, ph = rnd()*6;
+    g.strokeStyle = `rgba(${ink},${.06+rnd()*.26})`; g.lineWidth = .5+rnd()*1.8;
+    g.beginPath();
+    for (let y=0;y<=1024;y+=16){ const px = x+Math.sin(y/len+ph)*amp; y ? g.lineTo(px,y) : g.moveTo(px,y); }
+    g.stroke();
+  }
+  for (let i=0;i<2600;i++){ g.fillStyle = `rgba(${ink},${rnd()*.3})`; g.fillRect(rnd()*1024,rnd()*1024,1.5,3+rnd()*9); } // pores
+  return `url(${c.toDataURL("image/jpeg",.9)})`;
+}
+const WOOD_L = wood("#e6c491","150,95,45",11), WOOD_D = wood("#85532f","35,15,5",29), WOOD_F = wood("#4a2b17","15,5,0",47);
+
+const SAMPLE = `[Event "The Opera Game"]
+[Site "Paris"]
+[Date "1858.??.??"]
+[White "Paul Morphy"]
+[Black "Duke of Brunswick & Count Isouard"]
+[Result "1-0"]
+
+1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0`;
+
+const $ = id => document.getElementById(id);
+const FIELDS = ["pgn","fTitle","fWhite","fBlack","fDate","fCtx","fNotes","pause","slide","extra"];
+const KEY = "chess-replay-v1";
+const START = new Chess().fen();
+
+let history = [], startFen = START, result = "", loadedPgn = "";
+let ply = 0, flipped = false, timer = null, playing = false;
+let pieces = {}, squares = {}, notes = {}, photos = {};
+
+/* ---------- board ---------- */
+const xy = sq => {
+  const f = sq.charCodeAt(0)-97, r = +sq[1]-1;
+  return flipped ? [7-f, r] : [f, 7-r];
+};
+const place = (el,sq) => { const [x,y] = xy(sq); el.style.transform = `translate(${x*100}%,${y*100}%)`; };
+const slideSecs = () => +$("slide").value;
+
+function makePiece(color,type,sq){
+  const el = document.createElement("div");
+  el.className = "pc"; el.color = color;
+  el.innerHTML = svg(color,type);
+  place(el,sq);
+  $("board").appendChild(el);
+  return el;
+}
+function buildBoard(){
+  const b = $("board"); b.innerHTML = ""; squares = {};
+  for (const f of "abcdefgh") for (let r=1;r<=8;r++){
+    const sq = f+r, [x,y] = xy(sq), el = document.createElement("div");
+    el.className = "sq" + ((f.charCodeAt(0)-97+r)%2 ? " d" : "");
+    el.style.left = x*12.5+"%"; el.style.top = y*12.5+"%";
+    el.style.backgroundPosition = `${x*100/7}% ${y*100/7}%`;
+    if (y===7) el.innerHTML += `<span class="coord f">${f}</span>`;
+    if (x===0) el.innerHTML += `<span class="coord r">${r}</span>`;
+    b.appendChild(el); squares[sq] = el;
+  }
+  pieces = {};
+  const fen = ply ? history[ply-1].after : startFen;
+  for (const row of new Chess(fen).board()) for (const p of row)
+    if (p) pieces[p.square] = makePiece(p.color,p.type,p.square);
+}
+
+function glide(from,to){
+  const el = pieces[from];
+  delete pieces[from]; pieces[to] = el;
+  el.style.zIndex = 3;
+  el.style.transitionDuration = slideSecs()+"s";
+  el.getBoundingClientRect();
+  place(el,to);
+  setTimeout(()=>el.style.zIndex="", slideSecs()*1000);
+  return el;
+}
+const rookSquares = m => {
+  const r = m.to[1];
+  if (m.flags.includes("k")) return ["h"+r,"f"+r];
+  if (m.flags.includes("q")) return ["a"+r,"d"+r];
+};
+const capSquare = m => m.flags.includes("e") ? m.to[0]+m.from[1] : m.to;
+function setType(el,color,type,delay){
+  clearTimeout(el.swap);
+  el.swap = setTimeout(()=>el.innerHTML = svg(color,type), delay);
+}
+
+function forward(){
+  const m = history[ply++];
+  if (m.captured){
+    const sq = capSquare(m), dead = pieces[sq];
+    delete pieces[sq];
+    dead.style.transition = `opacity ${slideSecs()*.4}s ${slideSecs()*.6}s`;
+    dead.style.opacity = 0;
+    setTimeout(()=>dead.remove(), slideSecs()*1000+50);
+  }
+  const el = glide(m.from,m.to);
+  const rook = rookSquares(m); if (rook) glide(...rook);
+  if (m.promotion) setType(el,m.color,m.promotion,slideSecs()*1000);
+  knock(slideSecs(), !!m.captured, /[+#]$/.test(m.san));
+  update();
+}
+function backward(){
+  const m = history[--ply];
+  const el = glide(m.to,m.from);
+  if (m.promotion) setType(el,m.color,"p",0);
+  const rook = rookSquares(m); if (rook) glide(rook[1],rook[0]);
+  if (m.captured){
+    const sq = capSquare(m);
+    pieces[sq] = makePiece(m.color==="w"?"b":"w", m.captured, sq);
+  }
+  update();
+}
+function jump(n){ ply = Math.max(0,Math.min(history.length,n)); buildBoard(); update(); }
+
+/* ---------- text ---------- */
+const noteKey = i => {
+  if (!i) return "0";
+  const m = history[i-1];
+  return m.before.split(" ")[5] + m.color;
+};
+function parseNotes(){
+  notes = {}; let last = null;
+  for (const line of $("fNotes").value.split("\n")){
+    const m = line.match(/^\s*(\d+\s*[wb]|0)\s*[:\-]\s*(.*)$/i);
+    if (m){ last = m[1].replace(/\s/g,"").toLowerCase(); notes[last] = m[2]; }
+    else if (last && line.trim()) notes[last] += "\n"+line;
+  }
+}
+function fit(el,box,max,min){
+  let s = max; el.style.fontSize = s+"px";
+  while (s>min && el.scrollHeight>box.clientHeight-24) el.style.fontSize = --s+"px";
+}
+function labels(){
+  $("title").textContent = $("fTitle").value;
+  $("title").style.fontSize = $("fTitle").value.length>40 || photos.W || photos.B ? "40px" : "52px";
+  $("date").textContent = $("fDate").value;
+  const top = flipped?"w":"b";
+  for (const [id,c] of [["pTop",top],["pBot",top==="w"?"b":"w"]]){
+    const el = $(id);
+    el.querySelector("i").style.background = c==="w" ? "#fffaf0" : "#000";
+    el.querySelector("span").textContent = $(c==="w"?"fWhite":"fBlack").value || (c==="w"?"White":"Black");
+    const turn = (ply ? history[ply-1].after : startFen).split(" ")[1];
+    el.classList.toggle("turn", turn===c && ply<history.length);
+  }
+}
+function update(){
+  labels();
+  const m = history[ply-1];
+  for (const el of Object.values(squares)) el.classList.remove("last","check");
+  if (m){ squares[m.from].classList.add("last"); squares[m.to].classList.add("last"); }
+  const pos = new Chess(m ? m.after : startFen);
+  if (pos.inCheck()){
+    for (const row of pos.board()) for (const p of row)
+      if (p && p.type==="k" && p.color===pos.turn()) squares[p.square].classList.add("check");
+  }
+  const note = notes[noteKey(ply)];
+  $("note").style.display = Object.keys(notes).length ? "block" : "none";
+  $("note").style.visibility = note ? "visible" : "hidden";
+  $("note").textContent = note || "";
+  if (note) fit($("note"),{clientHeight:164},28,16);
+  $("ctx").textContent = $("fCtx").value;
+  fit($("ctx"),$("ctxbox"),30,16);
+  $("result").textContent = ply===history.length ? result : "";
+  [...$("moves").querySelectorAll("span[data-i]")].forEach(s=>s.classList.toggle("on", +s.dataset.i===ply));
+  const on = $("moves").querySelector(".on");
+  $("moves").scrollTop = on ? on.parentNode.offsetTop - 108 : 0;
+  $("seek").value = ply;
+}
+function moveList(){
+  const list = $("moves"); list.innerHTML = ""; let row;
+  history.forEach((m,i)=>{
+    if (m.color==="w" || !row){
+      row = document.createElement("div");
+      row.innerHTML = `<b>${m.before.split(" ")[5]}.</b>` + (m.color==="b" ? "<span>…</span>" : "");
+      list.appendChild(row);
+    }
+    const s = document.createElement("span");
+    s.textContent = m.san; s.dataset.i = i+1; row.appendChild(s);
+  });
+}
+
+/* ---------- playback ---------- */
+function stop(){ playing = false; clearTimeout(timer); $("bPlay").textContent = "▶ Play"; }
+function schedule(moving){
+  const extra = notes[noteKey(ply)] ? +$("extra").value : 0;
+  timer = setTimeout(()=>{
+    if (ply>=history.length) return stop();
+    forward();
+    if (ply>=history.length) return stop();
+    schedule(true);
+  }, ((moving?slideSecs():0) + +$("pause").value + extra)*1000);
+}
+function toggle(){
+  if (playing) return stop();
+  if (!history.length) return;
+  if (ply>=history.length) jump(0);
+  playing = true; $("bPlay").textContent = "⏸ Pause";
+  document.body.classList.remove("ready");
+  audio(); schedule(false);
+}
+let ac;
+function audio(){ try{ ac ||= new AudioContext(); ac.resume(); }catch{} }
+/* A wooden clack: a tiny noise click plus a few quickly fading resonances. */
+let clackBuf;
+function clack(){
+  const rate = ac.sampleRate, b = ac.createBuffer(1,Math.round(rate*.14),rate), d = b.getChannelData(0);
+  const modes = [[190,.5,.022],[430,.55,.018],[1050,.32,.010],[2150,.18,.005]]; // Hz, level, fade
+  for (let i=0;i<d.length;i++){
+    const t = i/rate;
+    d[i] = modes.reduce((v,[f,a,k]) => v + a*Math.sin(2*Math.PI*f*t)*Math.exp(-t/k), 0)
+      + (Math.random()*2-1)*.5*Math.exp(-t/.0018);
+    d[i] *= Math.min(1,t/.0005)*.7;
+  }
+  return b;
+}
+function hit(t,level,pitch){
+  const src = ac.createBufferSource(), g = ac.createGain();
+  src.buffer = clackBuf ||= clack();
+  src.playbackRate.value = pitch*(.95+Math.random()*.1);
+  g.gain.value = level;
+  src.connect(g).connect(ac.destination); src.start(t);
+}
+/* Check warning: two bright, rising bell notes. */
+function bell(t,freq){
+  for (const [mult,level] of [[1,.22],[2.76,.07]]){
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = freq*mult;
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(level,t+.008);
+    g.gain.exponentialRampToValueAtTime(.001,t+.45);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t+.46);
+  }
+}
+function knock(delay,capture,check){
+  if (!$("sound").checked || !ac) return;
+  const t = ac.currentTime+delay*.9;
+  if (capture){ hit(t,.7,1.35); hit(t+.075,1,.95); } // piece strikes piece, then lands
+  else hit(t,.9,1);
+  if (check){ bell(t+.16,880); bell(t+.30,1320); }
+}
+
+/* ---------- loading ---------- */
+function niceDate(d){
+  const [y,m,day] = (d||"").split(".");
+  if (!y || y.includes("?")) return "";
+  if (!+m) return y;
+  const month = new Date(2000,+m-1,1).toLocaleString("en-US",{month:"long"});
+  return +day ? `${month} ${+day}, ${y}` : `${month} ${y}`;
+}
+/* fill=true copies the file's names, date and comments into the fields */
+function load(fill){
+  const games = $("pgn").value.trim().split(/\n\s*\n(?=\[Event )/);
+  const chess = new Chess();
+  try{
+    chess.loadPgn(games[0]);
+    if (!chess.history().length) throw new Error("No moves found.");
+  }catch(e){
+    $("msg").textContent = "Could not read that PGN: " + e.message;
+    return false;
+  }
+  stop();
+  const h = chess.getHeaders();
+  history = chess.history({verbose:true});
+  startFen = history[0].before;
+  loadedPgn = $("pgn").value;
+  result = {"1-0":"1–0 · White wins","0-1":"0–1 · Black wins","1/2-1/2":"½–½ · Draw"}[h.Result] || "";
+  if (fill){
+    const real = v => v && v!=="?" ? v : "";
+    $("fWhite").value = real(h.White) + (+h.WhiteElo ? ` (${h.WhiteElo})` : "");
+    $("fBlack").value = real(h.Black) + (+h.BlackElo ? ` (${h.BlackElo})` : "");
+    $("fDate").value = [niceDate(h.Date), real(h.Site)==="Chess.com" ? "" : real(h.Site)].filter(Boolean).join(" · ");
+    $("fTitle").value = real(h.Event);
+    $("fCtx").value = "";
+    const comments = new Map(chess.getComments().map(c=>[c.fen,(c.comment||"").replace(/\[%[^\]]*\]/g,"").trim()]));
+    ply = 0;
+    $("fNotes").value = [startFen,...history.map(m=>m.after)]
+      .map((fen,i)=>comments.get(fen) ? `${noteKey(i)}: ${comments.get(fen).replace(/\s+/g," ")}` : null)
+      .filter(Boolean).join("\n");
+  }
+  parseNotes(); moveList();
+  $("seek").max = history.length;
+  $("msg").textContent = `Loaded ${history.length} half-moves.` + (games.length>1 ? " The file has several games, so only the first is shown." : "");
+  jump(0);
+  return true;
+}
+
+/* ---------- player pictures ---------- */
+function showPhotos(){
+  const any = !!(photos.W || photos.B);
+  $("stage").classList.toggle("photos",any);
+  for (const c of ["W","B"]){
+    $("ph"+c).classList.toggle("none",!photos[c]);
+    if (photos[c]) $("ph"+c).querySelector("img").src = photos[c];
+    $("rm"+c).hidden = !photos[c];
+  }
+  update();
+}
+function savePhotos(){
+  try{ localStorage.setItem(KEY+"-photos",JSON.stringify(photos)); $("imgMsg").textContent = ""; }
+  catch{ $("imgMsg").textContent = "This browser couldn't save the picture, so add it again next visit."; }
+}
+async function shrink(file){
+  const img = await createImageBitmap(file);
+  const k = Math.min(1,800/Math.max(img.width,img.height));
+  const c = document.createElement("canvas"); c.width = img.width*k; c.height = img.height*k;
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  return c.toDataURL("image/jpeg",.88);
+}
+for (const c of ["W","B"]){
+  $("img"+c).onchange = async e=>{
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    try{ photos[c] = await shrink(f); savePhotos(); showPhotos(); }
+    catch{ $("imgMsg").textContent = "That file couldn't be read as a picture. Try a JPG or PNG."; }
+  };
+  $("rm"+c).onclick = ()=>{ delete photos[c]; savePhotos(); showPhotos(); };
+}
+/* a new game with a different player drops that player's old picture */
+function loadNew(){
+  const before = [$("fWhite").value,$("fBlack").value];
+  if (!load(true)) return;
+  if ($("fWhite").value!==before[0]) delete photos.W;
+  if ($("fBlack").value!==before[1]) delete photos.B;
+  savePhotos(); showPhotos(); save();
+}
+
+/* ---------- saving your work in this browser ---------- */
+const state = () => ({ply,flipped,sound:$("sound").checked,loadedPgn,...Object.fromEntries(FIELDS.map(f=>[f,$(f).value]))});
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify(state())); }catch{} }
+
+/* ---------- layout ---------- */
+function scale(){
+  const present = document.body.classList.contains("present");
+  const w = present ? innerWidth : Math.min(document.documentElement.clientWidth-24,1600);
+  const h = present ? innerHeight : Math.max(innerHeight*.78,200);
+  const k = present ? Math.min(w/1920,h/1080) : Math.min(w/1920, Math.max(h/1080, w<900?w/1920:0));
+  $("viewport").style.width = 1920*k+"px"; $("viewport").style.height = 1080*k+"px";
+  $("stage").style.transform = `scale(${k})`;
+}
+function present(on){
+  document.body.classList.toggle("present",on);
+  document.activeElement?.blur();
+  document.body.classList.toggle("ready", on && !playing);
+  if (on) document.documentElement.requestFullscreen?.().catch(()=>{});
+  else if (document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+  scale();
+}
+
+/* ---------- events ---------- */
+$("bPlay").onclick = toggle;
+$("bGo").onclick = ()=>{ $("bGo").blur(); toggle(); };
+$("bNext").onclick = ()=>{ stop(); audio(); if (ply<history.length) forward(); };
+$("bPrev").onclick = ()=>{ stop(); if (ply>0) backward(); };
+$("bStart").onclick = ()=>{ stop(); jump(0); };
+$("bEnd").onclick = ()=>{ stop(); jump(history.length); };
+$("seek").oninput = e=>{ stop(); jump(+e.target.value); };
+$("bFlip").onclick = ()=>{ flipped = !flipped; buildBoard(); update(); save(); };
+$("bPresent").onclick = ()=>present(true);
+$("viewport").ondblclick = ()=>present(!document.body.classList.contains("present"));
+$("bLoad").onclick = loadNew;
+$("file").onchange = async e=>{
+  const f = e.target.files[0]; if (!f) return;
+  $("pgn").value = await f.text(); e.target.value = "";
+  loadNew();
+};
+for (const id of ["fTitle","fWhite","fBlack","fDate","fCtx","fNotes"])
+  $(id).oninput = ()=>{ parseNotes(); update(); };
+const outs = ()=>["pause","slide","extra"].forEach(id=>$(id+"Out").textContent = (+$(id).value).toFixed(id==="slide"?2:1)+"s");
+for (const id of ["pause","slide","extra"]) $(id).addEventListener("input",outs);
+document.addEventListener("input",save);
+addEventListener("resize",scale);
+document.addEventListener("fullscreenchange",()=>{ if (!document.fullscreenElement) present(false); });
+addEventListener("keydown",e=>{
+  if (e.key==="Escape") return present(false);
+  if (e.target.matches("textarea,input,button")) return;
+  const k = {" ":"bPlay",ArrowRight:"bNext",ArrowLeft:"bPrev",Home:"bStart",End:"bEnd"}[e.key];
+  if (k){ e.preventDefault(); $(k).click(); }
+});
+
+/* ---------- start ---------- */
+function boot(saved){
+  const root = document.documentElement.style;
+  root.setProperty("--wl",WOOD_L); root.setProperty("--wd",WOOD_D);
+  $("frame").style.backgroundImage = WOOD_F;
+  try{ photos = JSON.parse(localStorage.getItem(KEY+"-photos")) || {}; }catch{}
+  if (!saved?.pgn){ try{ saved = JSON.parse(localStorage.getItem(KEY)); }catch{} }
+  if (saved?.pgn){
+    for (const f of FIELDS) if (saved[f]!=null) $(f).value = saved[f];
+    flipped = !!saved.flipped; $("sound").checked = saved.sound!==false;
+    const draft = saved.pgn;
+    $("pgn").value = saved.loadedPgn || draft;
+    if (load(false)){ jump(saved.ply||0); $("pgn").value = draft; }
+  } else {
+    $("pgn").value = SAMPLE; load(true);
+    $("fCtx").value = "Paris, 1858. Paul Morphy, a young American touring Europe, is invited to the opera. In a private box, the Duke of Brunswick and Count Isouard team up against him.\n\nMorphy develops quickly, gives up material, and finishes in just 17 moves.";
+    $("fNotes").value = "10w: Morphy gives up a knight to tear open the path to the Black king.\n16w: The queen sacrifice.\n17w: Checkmate, delivered with Morphy's last rook.";
+    parseNotes(); update();
+  }
+  outs(); showPhotos(); scale();
+}
+window.claude?.hot?.snapshot(state);
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
+</script>
+</body>
+</html>
