@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess Game Replay Studio</title>
+<meta name="claude:search" content="Replay a chess game from PGN notation, such as a chess.com export, with pieces that slide across the board. Add player names, date, context and per-move notes in a widescreen layout made for video recording. A PGN viewer for chess history videos.">
+<style>
+:root{--bg:#121417;--panel:#1b1f24;--line:#2e343c;--ink:#eee9df;--dim:#9aa0a8;--gold:#d8ae5e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
+button,input,textarea{font:inherit;color:inherit}
+button,input[type=text],textarea,.file{background:#242a31;border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+button,.file{cursor:pointer}
+button:hover,.file:hover{border-color:var(--gold)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.primary{background:var(--gold);border-color:var(--gold);color:#1a1408;font-weight:600}
+</style>
+</head>
+<body>
+
+<style>
+#viewport{position:relative;margin:12px auto;overflow:hidden}
+#stage{position:absolute;top:0;left:0;width:1920px;height:1080px;transform-origin:0 0;background:radial-gradient(circle at 25% 40%,#23272e,#101215 75%);display:flex;gap:56px;padding:24px 56px}
+#left{width:880px;flex:none;display:flex;flex-direction:column;gap:4px}
+.player{position:relative;height:44px;flex:none;display:flex;align-items:center;justify-content:center;gap:14px;font:600 32px/1 Georgia,serif;white-space:nowrap;padding:0 110px}
+.player i{width:24px;height:24px;border-radius:50%;border:2px solid #aaa;flex:none}
+.player span{overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+.player.turn::after{content:"to move";font:500 18px system-ui;color:var(--gold);position:absolute;right:0}
+#frame{width:860px;height:860px;flex:none;align-self:center;padding:22px;border-radius:10px;background:#3b2313 center/cover;box-shadow:0 24px 60px #000a,inset 0 0 0 2px #a9784a,inset 0 0 18px #0008}
+#board{position:relative;width:100%;height:100%;box-shadow:0 0 0 3px #1d1008,0 0 0 4px #c8995f}
+.sq,.pc{position:absolute;width:12.5%;height:12.5%}
+.sq{background:#e3c08a var(--wl);background-size:800% 800%;box-shadow:inset 0 0 0 .5px #0004}.sq.d{background-color:#80502e;background-image:var(--wd)}
+.sq.last::after{content:"";position:absolute;inset:0;background:#f4d03f70}
+.sq.check::after{content:"";position:absolute;inset:0;background:radial-gradient(#e33c,#e330 70%)}
+.coord{position:absolute;font:600 17px system-ui;color:#5c3a20;z-index:1}.d .coord{color:#f3e0bd}
+.coord.f{right:6px;bottom:3px}.coord.r{left:6px;top:3px}
+.pc{left:0;top:0;z-index:2;transition-property:transform,opacity;transition-timing-function:cubic-bezier(.4,0,.2,1)}
+.pc svg{width:100%;height:100%;display:block;filter:drop-shadow(2px 5px 3px #0007)}
+:is(.pc,#card,.taken) .wg>*{fill:url(#gw);stroke:#4a3222;stroke-width:2;stroke-linejoin:round}
+:is(.pc,#card,.taken) .bg>*{fill:url(#gb);stroke:#0c0807;stroke-width:2;stroke-linejoin:round}
+:is(.pc,#card,.taken) g>.d{fill:none;stroke-width:2.2;stroke-linecap:round}:is(.pc,#card,.taken) g>.h{fill:none;stroke-width:3;stroke-linecap:round}
+:is(.pc,#card,.taken) .wg>.d{stroke:#8a6a4c}:is(.pc,#card,.taken) .bg>.d{stroke:#a99784}:is(.pc,#card,.taken) .wg>.h{stroke:#fff}:is(.pc,#card,.taken) .bg>.h{stroke:#ffffff45}
+:is(.pc,#card,.taken) .wg>.e{fill:#3a271b;stroke:none}:is(.pc,#card,.taken) .bg>.e{fill:#e8dcc8;stroke:none}
+.photo{display:none;width:210px;flex:none;align-self:center;text-align:center}
+.photo img{display:block;width:210px;height:280px;object-fit:cover;object-position:50% 25%;border:6px solid #6b4426;border-radius:8px;box-shadow:0 0 0 2px #c8995f,0 14px 30px #0008}
+.photo figcaption{margin-top:12px;font:600 20px system-ui;color:var(--dim);letter-spacing:.14em;text-transform:uppercase}
+.photo{margin:0}
+#stage.photos{gap:20px;padding:24px 40px}
+#stage.photos .photo{display:block}#stage.photos .photo.none{visibility:hidden}
+#stage.photos #left{width:840px}#stage.photos #frame{width:830px;height:830px}
+#stage.photos #left{justify-content:center}
+#stage.photos #right{margin-left:16px}
+/* captured pieces, arrows, cards */
+.taken{height:34px;flex:none;display:flex;justify-content:center;align-items:center}
+.taken svg{width:34px;height:34px;margin:0 -4px;filter:drop-shadow(0 0 2px #fff8)}
+#stage .taken .bg>*{stroke:#d9c6a8;stroke-width:4}
+.taken b{margin-left:14px;font:600 22px system-ui;color:var(--gold)}
+#marks{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none;transition:opacity .25s}
+body.drawing #board{cursor:crosshair;touch-action:none}
+#card{display:none;position:absolute;inset:0;z-index:20;flex-direction:column;align-items:center;justify-content:center;gap:34px;padding:70px 120px;text-align:center;background:radial-gradient(circle at 50% 35%,#2b2a28,#0d0e10 75%)}
+#card.on{display:flex;animation:fadein .8s}
+@keyframes fadein{from{opacity:0}}
+#card h2{margin:0;font:700 84px/1.15 Georgia,serif;overflow-wrap:anywhere}
+#card .when{color:var(--gold);font-size:36px}
+#card .vs{display:flex;align-items:center;gap:60px}
+#card figure{margin:0;width:520px;font:600 38px/1.3 Georgia,serif;display:flex;flex-direction:column;align-items:center;gap:20px}
+#card figure img{width:300px;height:390px;object-fit:cover;object-position:50% 25%;border:8px solid #6b4426;border-radius:10px;box-shadow:0 0 0 2px #c8995f,0 20px 40px #000a}
+#card figure svg{width:200px;height:200px}
+#card em{font:italic 40px Georgia,serif;color:var(--dim)}
+#card p{margin:0;max-width:1400px;font:34px/1.5 Georgia,serif;white-space:pre-wrap;color:#d9d4ca}
+#right{flex:1;min-width:0;display:flex;flex-direction:column;gap:18px;padding:6px 0}
+#title{font:700 52px/1.15 Georgia,serif;margin:0;overflow-wrap:break-word}
+#date{color:var(--gold);font-size:28px;margin-top:8px}
+#ctxbox{flex:1;min-height:0;overflow:hidden;border-top:2px solid var(--line);padding-top:22px}
+#ctx{font:30px/1.5 Georgia,serif;white-space:pre-wrap;overflow-wrap:break-word;color:#d9d4ca}
+#note{display:none;visibility:hidden;flex:none;height:140px;background:#2a2418;border-left:6px solid var(--gold);padding:16px 22px;font:28px/1.4 Georgia,serif;white-space:pre-wrap;overflow:hidden}
+#movebox{height:340px;flex:none;border-top:2px solid var(--line);padding-top:12px}
+#moves{height:100%;overflow:hidden;position:relative;font-size:34px}
+#moves div{display:grid;grid-template-columns:80px 1fr 1fr;height:54px;align-items:center;max-width:520px}
+#moves b{color:var(--dim);font-weight:400}
+#moves span{padding:0 10px;border-radius:6px;justify-self:start}#moves span.on{background:var(--gold);color:#1a1408;font-weight:700}
+#result{font:700 30px Georgia,serif;color:var(--gold);height:36px}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="gw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fffdf6"/><stop offset=".45" stop-color="#f8ecd4"/><stop offset="1" stop-color="#c9ac83"/></linearGradient>
+<linearGradient id="gb" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5a4a41"/><stop offset=".45" stop-color="#2e2420"/><stop offset="1" stop-color="#100b09"/></linearGradient>
+</defs></svg>
+<div id="viewport">
+  <div id="stage">
+    <figure class="photo" id="phW"><img alt="White player"><figcaption>White</figcaption></figure>
+    <div id="left">
+      <div class="player" id="pTop"><i></i><span></span></div>
+      <div class="taken" id="tTop"></div>
+      <div id="frame"><div id="board"></div></div>
+      <div class="taken" id="tBot"></div>
+      <div class="player" id="pBot"><i></i><span></span></div>
+    </div>
+    <figure class="photo" id="phB"><img alt="Black player"><figcaption>Black</figcaption></figure>
+    <div id="right">
+      <div><h1 id="title"></h1><div id="date"></div></div>
+      <div id="ctxbox"><div id="ctx"></div></div>
+      <div id="note"></div>
+      <div id="result"></div>
+      <div id="movebox"><div id="moves"></div></div>
+    </div>
+    <div id="card"></div>
+  </div>
+</div>
+
+<style>
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px 48px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}
+#seek{width:100%;accent-color:var(--gold);margin:12px 0}
+.sliders{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:center;margin:12px 0;color:var(--dim)}
+.sliders label{display:flex;gap:8px;align-items:center}
+.sliders input[type=range]{accent-color:var(--gold)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-top:20px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+section h2{margin:0 0 8px;font-size:17px}
+section label{display:block;color:var(--dim);font-size:13px;margin:10px 0 0}
+section input[type=text],textarea{width:100%;margin-top:3px;color:var(--ink)}
+textarea{resize:vertical;min-height:110px}
+.hint{color:var(--dim);font-size:13px;margin:8px 0}
+.vol{display:grid;grid-template-columns:110px 1fr 48px;gap:8px;align-items:center;margin:4px 0 8px;color:var(--dim);font-size:13px}
+.vol input{accent-color:var(--gold);width:100%}
+.ep span{flex:1;min-width:0;overflow-wrap:anywhere}
+#sndMenus label{display:grid;grid-template-columns:110px 1fr auto;gap:8px;align-items:center}
+select{background:#242a31;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;min-width:0}
+#msg{min-height:1.4em;margin:8px 0 0}
+body.present{overflow:hidden;background:#000;cursor:none}
+body.present .wrap{display:none}
+body.present #viewport{position:fixed;inset:0;margin:auto}
+#bGo{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10;font-size:28px;padding:18px 44px;border-radius:50px;cursor:pointer;box-shadow:0 10px 40px #000c}
+#bGo:hover{filter:brightness(1.1)}
+body.present.carding #bGo{top:auto;bottom:4%;transform:translateX(-50%)}
+body.present.ready{cursor:auto}body.present.ready #bGo{display:block}
+</style>
+<button id="bGo" class="primary">▶ Play</button>
+<div class="wrap">
+  <div class="bar">
+    <button id="bStart" title="Home">⏮ Start</button>
+    <button id="bPrev" title="Left arrow">◀ Back</button>
+    <button id="bPlay" class="primary" title="Space">▶ Play</button>
+    <button id="bNext" title="Right arrow">Next ▶</button>
+    <button id="bEnd" title="End">End ⏭</button>
+    <button id="bFlip">Flip board</button>
+    <button id="bDraw" aria-pressed="false">✏ Draw arrows</button>
+    <button id="bPresent" class="primary">Recording view</button>
+  </div>
+  <input type="range" id="seek" min="0" value="0" aria-label="Position in game">
+  <div class="sliders">
+    <label>Pause between moves <input type="range" id="pause" min="0.2" max="15" step="0.1" value="1.5"><output id="pauseOut"></output></label>
+    <label>Slide time <input type="range" id="slide" min="0.15" max="2" step="0.05" value="0.6"><output id="slideOut"></output></label>
+    <label>Extra pause on noted moves <input type="range" id="extra" min="0" max="20" step="0.5" value="3"><output id="extraOut"></output></label>
+    <label><input type="checkbox" id="sound" checked> Move sounds</label>
+  </div>
+  <p class="hint" style="text-align:center">Recording view hides these controls and shows one Play button, which disappears once pressed. Space plays or pauses, arrows step, Esc (or double-click the picture) returns.</p>
+
+  <div class="grid">
+    <section>
+      <h2>Saved episodes</h2>
+      <label>Episode name<input type="text" id="fEp" placeholder="Leave blank to name it from the game"></label>
+      <p><button id="bSaveEp" class="primary">Save episode</button></p>
+      <div class="hint" id="epMsg" role="status"></div>
+      <div id="epList"></div>
+      <details><summary class="hint">Back up or move your episodes</summary>
+        <p class="bar" style="justify-content:flex-start"><button id="bCopy">Copy backup</button><button id="bRestore">Restore from box</button></p>
+        <textarea id="backup" rows="3" spellcheck="false" placeholder="Paste a backup here, then press Restore"></textarea>
+      </details>
+    </section>
+    <section>
+      <h2>Opening and closing cards</h2>
+      <label><input type="checkbox" id="introOn" checked> Show an opening card</label>
+      <label>Opening line (optional)<textarea id="fIntro" rows="3"></textarea></label>
+      <label><input type="checkbox" id="outroOn" checked> Show a closing card</label>
+      <label>Closing line, such as what happened afterward<textarea id="fOutro" rows="3"></textarea></label>
+      <label>Seconds the opening card stays <input type="range" id="cardSecs" min="2" max="20" step="1" value="6"> <output id="cardSecsOut"></output></label>
+      <p class="bar" style="justify-content:flex-start"><button id="bSeeIntro">Preview opening</button><button id="bSeeOutro">Preview closing</button><button id="bHideCard">Hide card</button></p>
+    </section>
+    <section>
+      <h2>1. Game</h2>
+      <label class="file">Upload a .pgn or .txt file<input type="file" id="file" accept=".pgn,.txt,text/plain" hidden></label>
+      <label>or paste the PGN from chess.com
+        <textarea id="pgn" spellcheck="false" rows="7"></textarea></label>
+      <p><button id="bLoad" class="primary">Load game</button></p>
+      <div id="msg" role="status"></div>
+    </section>
+    <section>
+      <h2>2. Titles</h2>
+      <label>Video title<input type="text" id="fTitle"></label>
+      <label>White player<input type="text" id="fWhite"></label>
+      <label>Black player<input type="text" id="fBlack"></label>
+      <label>Date of the game<input type="text" id="fDate"></label>
+      <p class="hint">Player pictures (optional). They appear beside the board.</p>
+      <p class="bar" style="justify-content:flex-start"><label class="file">White's picture<input type="file" id="imgW" accept="image/*" hidden></label><button id="rmW">Remove</button></p>
+      <p class="bar" style="justify-content:flex-start"><label class="file">Black's picture<input type="file" id="imgB" accept="image/*" hidden></label><button id="rmB">Remove</button></p>
+      <div class="hint" id="imgMsg" role="status"></div>
+    </section>
+    <section>
+      <h2>3. Story</h2>
+      <label>Context (shown the whole game)<textarea id="fCtx" rows="6"></textarea></label>
+      <label>Move notes (one per line)<textarea id="fNotes" rows="6"></textarea></label>
+      <p class="hint"><b>Arrows:</b> go to a move, then right-drag on the board (or turn on Draw arrows). Right-click a square to circle it. Draw the same one again to remove it.</p>
+      <p class="hint">Write <b>10w: text</b> for White's 10th move, <b>10b: text</b> for Black's, or <b>0: text</b> before the first move. Each note appears when its move is played.</p>
+    </section>
+    <section>
+      <h2>4. Sounds</h2>
+      <p class="hint">Pick a sound for each type of move. ▶ plays it.</p>
+      <div id="sndMenus"></div>
+    </section>
+  </div>
+</div>
+
+<script type="module">
+import {Chess} from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js";
+
+/* Original piece drawings on a 100x100 grid. Classes: d = detail line, h = highlight, e = eye. */
+const base = '<path d="M20 94v-4q0-5 6-5h48q6 0 6 5v4q0 2-3 2H23q-3 0-3-2z"/><path d="M25 85q0-7 8-8h34q8 1 8 8z"/>';
+const collar = (y,w) => `<rect x="${50-w/2}" y="${y}" width="${w}" height="6" rx="3"/>`;
+const SHAPES = {
+  p: base+'<path d="M33 77C42 70 44 60 43 49h14c-1 11 1 21 10 28z"/>'+collar(45,32)+'<circle cx="50" cy="32" r="14"/><path class="h" d="M42 30q1-7 8-9M40 72q6-7 7-18"/>',
+  r: base+'<path d="M31 77q5-5 6-11l2-27h22l2 27q1 6 6 11z"/>'+collar(34,38)+'<path d="M28 34V15h11v7h6v-7h10v7h6v-7h11v19z"/><path class="d" d="M38 66h24M39 45h22"/><path class="h" d="M33 20v10M43 45l-2 24"/>',
+  n: base+'<path d="M29 77C27 63 40 58 46 48c-5 0-9 2-12 5-2 6-7 8-12 5-6-4-5-10 0-15l13-18q3-5 9-7l1-11q7 3 10 10C72 20 82 36 79 55q-2 11-6 22z"/><circle class="e" cx="43" cy="28" r="3"/><circle class="e" cx="23" cy="49" r="1.8"/><path class="d" d="M56 19C71 29 75 52 66 72M58 30q8 3 12 0M62 42q7 3 11 1M63 54q6 3 11 2M25 55q5-1 8-4M48 49q6-4 7-11"/><path class="h" d="M28 42l11-15M35 70q3-8 11-14"/>',
+  b: base+'<path d="M33 77c8-6 10-13 10-19h14c0 6 2 13 10 19z"/>'+collar(54,34)+'<path d="M50 15C37 25 31 37 34 46q2 6 6 8h20q4-2 6-8c3-9-3-21-16-31z"/><circle cx="50" cy="11" r="5.5"/><path class="d" d="M59 27L47 42M38 72h24"/><path class="h" d="M40 45q-4-9 7-21"/>',
+  q: base+'<path d="M32 77c9-9 10-22 8-33h20c-2 11-1 24 8 33z"/>'+collar(41,38)+'<path d="M33 41L21 22l15 9 3-18 11 16 11-16 3 18 15-9-12 19z"/><circle cx="21" cy="20" r="4.5"/><circle cx="39" cy="11" r="4.5"/><circle cx="61" cy="11" r="4.5"/><circle cx="79" cy="20" r="4.5"/><circle cx="50" cy="24" r="4"/><path class="d" d="M35 71h30M38 36h24"/><path class="h" d="M44 49q1 13-6 22"/>',
+  k: base+'<path d="M32 77c9-9 10-20 8-31h20c-2 11-1 22 8 31z"/>'+collar(43,40)+'<path d="M35 43l-6-17q10-7 21-4 11-3 21 4l-6 17z"/><path d="M46 3h8v7h8v8h-8v7h-8v-7h-8v-8h8z"/><path class="d" d="M35 71h30M37 37h26"/><path class="h" d="M44 51q1 11-6 20M35 29q4-3 9-2"/>'
+};
+const svg = (color,type) => `<svg viewBox="0 0 100 100"><g class="${color}g">${SHAPES[type]}</g></svg>`;
+
+/* ---------- wood grain, drawn once ---------- */
+function wood(base,ink,seed){
+  const c = document.createElement("canvas"); c.width = c.height = 1024;
+  const g = c.getContext("2d");
+  const rnd = () => (seed = seed*16807 % 2147483647) / 2147483647;
+  g.fillStyle = base; g.fillRect(0,0,1024,1024);
+  for (let i=0;i<90;i++){ // broad bands
+    g.fillStyle = rnd()<.5 ? `rgba(${ink},${rnd()*.1})` : `rgba(255,230,190,${rnd()*.09})`;
+    g.fillRect(rnd()*1024,0,8+rnd()*50,1024);
+  }
+  for (let i=0;i<520;i++){ // grain lines
+    const x = rnd()*1064-20, amp = 2+rnd()*9, len = 90+rnd()*120, ph = rnd()*6;
+    g.strokeStyle = `rgba(${ink},${.06+rnd()*.26})`; g.lineWidth = .5+rnd()*1.8;
+    g.beginPath();
+    for (let y=0;y<=1024;y+=16){ const px = x+Math.sin(y/len+ph)*amp; y ? g.lineTo(px,y) : g.moveTo(px,y); }
+    g.stroke();
+  }
+  for (let i=0;i<2600;i++){ g.fillStyle = `rgba(${ink},${rnd()*.3})`; g.fillRect(rnd()*1024,rnd()*1024,1.5,3+rnd()*9); } // pores
+  return `url(${c.toDataURL("image/jpeg",.9)})`;
+}
+const WOOD_L = wood("#e6c491","150,95,45",11), WOOD_D = wood("#85532f","35,15,5",29), WOOD_F = wood("#4a2b17","15,5,0",47);
+
+const SAMPLE = `[Event "The Opera Game"]
+[Site "Paris"]
+[Date "1858.??.??"]
+[White "Paul Morphy"]
+[Black "Duke of Brunswick & Count Isouard"]
+[Result "1-0"]
+
+1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0`;
+
+const $ = id => document.getElementById(id);
+const FIELDS = ["pgn","fTitle","fWhite","fBlack","fDate","fCtx","fNotes","pause","slide","extra","sndMove","sndCapture","sndCastle","sndPromote","sndCheck","sndMate","sndMoveVol","sndCaptureVol","sndCastleVol","sndPromoteVol","sndCheckVol","sndMateVol","fEp","fIntro","fOutro","cardSecs"];
+const CHECKS = ["sound","introOn","outroOn"];
+const KEY = "chess-replay-v1";
+const START = new Chess().fen();
+
+let history = [], startFen = START, result = "", loadedPgn = "";
+let ply = 0, flipped = false, timer = null, playing = false;
+let pieces = {}, squares = {}, notes = {}, marks = {}, photos = {};
+let card = null, epName = "", markTimer = null;
+
+/* ---------- board ---------- */
+const xy = sq => {
+  const f = sq.charCodeAt(0)-97, r = +sq[1]-1;
+  return flipped ? [7-f, r] : [f, 7-r];
+};
+const place = (el,sq) => { const [x,y] = xy(sq); el.style.transform = `translate(${x*100}%,${y*100}%)`; };
+const slideSecs = () => +$("slide").value;
+
+function makePiece(color,type,sq){
+  const el = document.createElement("div");
+  el.className = "pc"; el.color = color;
+  el.innerHTML = svg(color,type);
+  place(el,sq);
+  $("board").appendChild(el);
+  return el;
+}
+function buildBoard(){
+  const b = $("board"); b.innerHTML = ""; squares = {};
+  for (const f of "abcdefgh") for (let r=1;r<=8;r++){
+    const sq = f+r, [x,y] = xy(sq), el = document.createElement("div");
+    el.className = "sq" + ((f.charCodeAt(0)-97+r)%2 ? " d" : "");
+    el.style.left = x*12.5+"%"; el.style.top = y*12.5+"%";
+    el.style.backgroundPosition = `${x*100/7}% ${y*100/7}%`;
+    if (y===7) el.innerHTML += `<span class="coord f">${f}</span>`;
+    if (x===0) el.innerHTML += `<span class="coord r">${r}</span>`;
+    b.appendChild(el); squares[sq] = el;
+  }
+  const overlay = document.createElementNS("http://www.w3.org/2000/svg","svg");
+  overlay.id = "marks"; overlay.setAttribute("viewBox","0 0 8 8");
+  b.appendChild(overlay);
+  pieces = {};
+  const fen = ply ? history[ply-1].after : startFen;
+  for (const row of new Chess(fen).board()) for (const p of row)
+    if (p) pieces[p.square] = makePiece(p.color,p.type,p.square);
+}
+
+function glide(from,to){
+  const el = pieces[from];
+  delete pieces[from]; pieces[to] = el;
+  el.style.zIndex = 3;
+  el.style.transitionDuration = slideSecs()+"s";
+  el.getBoundingClientRect();
+  place(el,to);
+  setTimeout(()=>el.style.zIndex="", slideSecs()*1000);
+  return el;
+}
+const rookSquares = m => {
+  const r = m.to[1];
+  if (m.flags.includes("k")) return ["h"+r,"f"+r];
+  if (m.flags.includes("q")) return ["a"+r,"d"+r];
+};
+const capSquare = m => m.flags.includes("e") ? m.to[0]+m.from[1] : m.to;
+function setType(el,color,type,delay){
+  clearTimeout(el.swap);
+  el.swap = setTimeout(()=>el.innerHTML = svg(color,type), delay);
+}
+
+function forward(){
+  const m = history[ply++];
+  if (m.captured){
+    const sq = capSquare(m), dead = pieces[sq];
+    delete pieces[sq];
+    dead.style.transition = `opacity ${slideSecs()*.4}s ${slideSecs()*.6}s`;
+    dead.style.opacity = 0;
+    setTimeout(()=>dead.remove(), slideSecs()*1000+50);
+  }
+  const el = glide(m.from,m.to);
+  const rook = rookSquares(m); if (rook) glide(...rook);
+  if (m.promotion) setType(el,m.color,m.promotion,slideSecs()*1000);
+  knock(slideSecs(), m);
+  update();
+  showMarks(slideSecs()*1000);
+}
+function backward(){
+  const m = history[--ply];
+  const el = glide(m.to,m.from);
+  if (m.promotion) setType(el,m.color,"p",0);
+  const rook = rookSquares(m); if (rook) glide(rook[1],rook[0]);
+  if (m.captured){
+    const sq = capSquare(m);
+    pieces[sq] = makePiece(m.color==="w"?"b":"w", m.captured, sq);
+  }
+  update();
+}
+function jump(n){ setCard(null); ply = Math.max(0,Math.min(history.length,n)); buildBoard(); update(); }
+
+/* ---------- text ---------- */
+const noteKey = i => {
+  if (!i) return "0";
+  const m = history[i-1];
+  return m.before.split(" ")[5] + m.color;
+};
+/* Arrows are written inside notes as [e2-e4], circled squares as [e4]. */
+const TAG = /\s*\[([a-h][1-8])(?:-([a-h][1-8]))?\]/g;
+const LINE = /^\s*(\d+\s*[wb]|0)\s*[:\-](?!\w\d\])\s*(.*)$/i;
+function parseNotes(){
+  const raw = {}; let last = null;
+  for (const line of $("fNotes").value.split("\n")){
+    const m = line.match(LINE);
+    if (m){ last = m[1].replace(/\s/g,"").toLowerCase(); raw[last] = m[2]; }
+    else if (last && line.trim()) raw[last] += "\n"+line;
+  }
+  notes = {}; marks = {};
+  for (const [k,text] of Object.entries(raw)){
+    marks[k] = [...text.matchAll(TAG)].map(m=>[m[1],m[2]]);
+    notes[k] = text.replace(TAG,"").trim();
+  }
+}
+const hasExtra = k => !!(notes[k] || marks[k]?.length);
+function toggleMark(from,to){
+  const key = noteKey(ply), tag = from===to ? `[${from}]` : `[${from}-${to}]`;
+  const lines = $("fNotes").value.split("\n");
+  let start = -1, end = lines.length;
+  for (let i=0;i<lines.length;i++){
+    const m = lines[i].match(LINE); if (!m) continue;
+    if (start>=0){ end = i; break; }
+    if (m[1].replace(/\s/g,"").toLowerCase()===key) start = i;
+  }
+  if (start<0) lines.push(`${key}: ${tag}`);
+  else {
+    const block = lines.slice(start,end).join("\n");
+    let next = block.includes(tag) ? block.replace(" "+tag,"").replace(tag,"") : block.replace(/^[^\n]*/, first=>first.trimEnd()+" "+tag);
+    if (/^\s*(\d+\s*[wb]|0)\s*[:\-]\s*$/i.test(next)) lines.splice(start,end-start);
+    else lines.splice(start,end-start,...next.split("\n"));
+  }
+  $("fNotes").value = lines.filter((l,i)=>l || i).join("\n");
+  parseNotes(); update(); save();
+}
+function drawMarks(){
+  const o = $("marks"); if (!o) return;
+  const mid = sq => xy(sq).map(v=>v+.5);
+  o.innerHTML = (marks[noteKey(ply)]||[]).map(([from,to])=>{
+    const [x1,y1] = mid(from);
+    if (!to) return `<circle cx="${x1}" cy="${y1}" r=".44" fill="none" stroke="#2fbf4a" stroke-width=".1" opacity=".9"/>`;
+    const [x2,y2] = mid(to), len = Math.hypot(x2-x1,y2-y1);
+    if (!len) return "";
+    const deg = Math.atan2(y2-y1,x2-x1)*180/Math.PI;
+    return `<path transform="translate(${x1} ${y1}) rotate(${deg})" d="M.3 -.09H${len-.42}V-.27L${len} 0L${len-.42} .27V.09H.3Z" fill="#f08c1a" stroke="#5a2f00" stroke-width=".025" opacity=".88"/>`;
+  }).join("");
+}
+/* arrows wait for the piece to finish sliding */
+function showMarks(delay){
+  clearTimeout(markTimer);
+  const o = $("marks"); if (!o) return;
+  if (!delay){ o.style.opacity = 1; return drawMarks(); }
+  o.style.opacity = 0;
+  markTimer = setTimeout(()=>{ drawMarks(); $("marks").style.opacity = 1; }, delay);
+}
+
+/* ---------- captured pieces ---------- */
+const VALUE = {p:1,n:3,b:3,r:5,q:9,k:0};
+function taken(){
+  const fen = (ply ? history[ply-1].after : startFen).split(" ")[0];
+  let lead = 0; // positive when White is ahead
+  for (const c of fen) if (c.toLowerCase() in VALUE) lead += (c===c.toLowerCase()?-1:1)*VALUE[c.toLowerCase()];
+  for (const [id,color] of [["tTop",flipped?"w":"b"],["tBot",flipped?"b":"w"]]){
+    const got = history.slice(0,ply).filter(m=>m.captured && m.color===color).map(m=>m.captured)
+      .sort((a,b)=>VALUE[a]-VALUE[b]);
+    const ahead = color==="w" ? lead : -lead;
+    $(id).innerHTML = got.map(t=>svg(color==="w"?"b":"w",t)).join("") + (ahead>0 ? `<b>+${ahead}</b>` : "");
+  }
+}
+
+/* ---------- opening and closing cards ---------- */
+function setCard(kind){
+  card = kind;
+  const el = $("card"); el.className = ""; el.innerHTML = "";
+  document.body.classList.toggle("carding",!!kind);
+  if (!kind) return;
+  const add = (tag,text,cls) => { const n = document.createElement(tag); n.textContent = text; if (cls) n.className = cls; el.appendChild(n); return n; };
+  const players = () => {
+    const row = add("div","","vs");
+    for (const [c,id] of [["W","fWhite"],["B","fBlack"]]){
+      if (c==="B") row.appendChild(document.createElement("em")).textContent = "versus";
+      const f = document.createElement("figure");
+      if (photos[c]){ const i = document.createElement("img"); i.src = photos[c]; i.alt = ""; f.appendChild(i); }
+      else f.innerHTML = svg(c.toLowerCase(),"k");
+      f.appendChild(document.createElement("div")).textContent = $(id).value || (c==="W"?"White":"Black");
+      row.appendChild(f);
+    }
+  };
+  if (kind==="intro"){
+    add("h2",$("fTitle").value); add("div",$("fDate").value,"when"); players();
+    if ($("fIntro").value) add("p",$("fIntro").value);
+  } else {
+    add("h2",result || "The End"); add("div",[$("fTitle").value,$("fDate").value].filter(Boolean).join(" · "),"when"); players();
+    if ($("fOutro").value) add("p",$("fOutro").value);
+  }
+  el.offsetWidth; el.className = "on";
+}
+
+function fit(el,box,max,min){
+  let s = max; el.style.fontSize = s+"px";
+  while (s>min && el.scrollHeight>box.clientHeight-24) el.style.fontSize = --s+"px";
+}
+function labels(){
+  $("title").textContent = $("fTitle").value;
+  $("title").style.fontSize = $("fTitle").value.length>40 || photos.W || photos.B ? "40px" : "52px";
+  $("date").textContent = $("fDate").value;
+  const top = flipped?"w":"b";
+  for (const [id,c] of [["pTop",top],["pBot",top==="w"?"b":"w"]]){
+    const el = $(id);
+    el.querySelector("i").style.background = c==="w" ? "#fffaf0" : "#000";
+    el.querySelector("span").textContent = $(c==="w"?"fWhite":"fBlack").value || (c==="w"?"White":"Black");
+    const turn = (ply ? history[ply-1].after : startFen).split(" ")[1];
+    el.classList.toggle("turn", turn===c && ply<history.length);
+  }
+}
+function update(){
+  labels();
+  const m = history[ply-1];
+  for (const el of Object.values(squares)) el.classList.remove("last","check");
+  if (m){ squares[m.from].classList.add("last"); squares[m.to].classList.add("last"); }
+  const pos = new Chess(m ? m.after : startFen);
+  if (pos.inCheck()){
+    for (const row of pos.board()) for (const p of row)
+      if (p && p.type==="k" && p.color===pos.turn()) squares[p.square].classList.add("check");
+  }
+  const note = notes[noteKey(ply)];
+  $("note").style.display = Object.values(notes).some(Boolean) ? "block" : "none";
+  $("note").style.visibility = note ? "visible" : "hidden";
+  $("note").textContent = note || "";
+  if (note) fit($("note"),{clientHeight:164},28,16);
+  taken();
+  $("ctx").textContent = $("fCtx").value;
+  fit($("ctx"),$("ctxbox"),30,16);
+  $("result").textContent = ply===history.length ? result : "";
+  [...$("moves").querySelectorAll("span[data-i]")].forEach(s=>s.classList.toggle("on", +s.dataset.i===ply));
+  const on = $("moves").querySelector(".on");
+  $("moves").scrollTop = on ? on.parentNode.offsetTop - 108 : 0;
+  $("seek").value = ply;
+  showMarks(0);
+}
+function moveList(){
+  const list = $("moves"); list.innerHTML = ""; let row;
+  history.forEach((m,i)=>{
+    if (m.color==="w" || !row){
+      row = document.createElement("div");
+      row.innerHTML = `<b>${m.before.split(" ")[5]}.</b>` + (m.color==="b" ? "<span>…</span>" : "");
+      list.appendChild(row);
+    }
+    const s = document.createElement("span");
+    s.textContent = m.san; s.dataset.i = i+1; row.appendChild(s);
+  });
+}
+
+/* ---------- playback ---------- */
+function stop(){ playing = false; clearTimeout(timer); $("bPlay").textContent = "▶ Play"; }
+const pauseAfter = () => +$("pause").value + (hasExtra(noteKey(ply)) ? +$("extra").value : 0);
+function finish(){
+  if (!$("outroOn").checked) return stop();
+  timer = setTimeout(()=>{ stop(); setCard("outro"); }, (slideSecs()+pauseAfter()+1)*1000);
+}
+function schedule(moving){
+  timer = setTimeout(()=>{
+    if (ply>=history.length) return stop();
+    forward();
+    if (ply>=history.length) return finish();
+    schedule(true);
+  }, ((moving?slideSecs():0) + pauseAfter())*1000);
+}
+function toggle(){
+  if (playing) return stop();
+  if (!history.length) return;
+  if (ply>=history.length) jump(0);
+  playing = true; $("bPlay").textContent = "⏸ Pause";
+  document.body.classList.remove("ready");
+  audio();
+  if (ply===0 && $("introOn").checked){
+    if (card!=="intro") setCard("intro");
+    timer = setTimeout(()=>{ setCard(null); schedule(false); }, +$("cardSecs").value*1000);
+  } else { setCard(null); schedule(false); }
+}
+let ac, out; // out = the volume control for the sound being built
+function audio(){ try{ ac ||= new AudioContext(); ac.resume(); }catch{} }
+/* A wooden clack: a tiny noise click plus a few quickly fading resonances. */
+let clackBuf;
+function clack(){
+  const rate = ac.sampleRate, b = ac.createBuffer(1,Math.round(rate*.14),rate), d = b.getChannelData(0);
+  const modes = [[190,.5,.022],[430,.55,.018],[1050,.32,.010],[2150,.18,.005]]; // Hz, level, fade
+  for (let i=0;i<d.length;i++){
+    const t = i/rate;
+    d[i] = modes.reduce((v,[f,a,k]) => v + a*Math.sin(2*Math.PI*f*t)*Math.exp(-t/k), 0)
+      + (Math.random()*2-1)*.5*Math.exp(-t/.0018);
+    d[i] *= Math.min(1,t/.0005)*.7;
+  }
+  return b;
+}
+function hit(t,level,pitch){
+  const src = ac.createBufferSource(), g = ac.createGain();
+  src.buffer = clackBuf ||= clack();
+  src.playbackRate.value = pitch*(.95+Math.random()*.1);
+  g.gain.value = level;
+  src.connect(g).connect(out||ac.destination); src.start(t);
+}
+/* A pitched drum: a tone that drops quickly and fades. */
+function drum(t,from,to,level,len){
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = "triangle";
+  o.frequency.setValueAtTime(from,t);
+  o.frequency.exponentialRampToValueAtTime(to,t+len*.5);
+  g.gain.setValueAtTime(0,t);
+  g.gain.linearRampToValueAtTime(level,t+.005);
+  g.gain.exponentialRampToValueAtTime(.001,t+len);
+  o.connect(g).connect(out||ac.destination); o.start(t); o.stop(t+len+.02);
+}
+/* A short brushing noise, like a piece being swept off the board. */
+function swish(t){
+  const b = ac.createBuffer(1,Math.round(ac.sampleRate*.12),ac.sampleRate), d = b.getChannelData(0);
+  for (let i=0;i<d.length;i++) d[i] = (Math.random()*2-1)*Math.sin(Math.PI*i/d.length)**2;
+  const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  src.buffer = b; f.type = "bandpass"; f.Q.value = 1.2;
+  f.frequency.setValueAtTime(900,t); f.frequency.exponentialRampToValueAtTime(3200,t+.12);
+  g.gain.value = .6;
+  src.connect(f).connect(g).connect(out||ac.destination); src.start(t);
+}
+/* Checkmate: three quickening drum beats, then a deep boom and a low minor chord. */
+function mateSound(t){
+  [0,.2,.36].forEach((d,i)=>drum(t+d,180,80,.35+i*.1,.18));
+  drum(t+.56,130,38,.9,1.1);
+  for (const f of [110,130.8,164.8,220]) drum(t+.56,f,f,.14,2.2);
+}
+function bell(t,freq){
+  for (const [mult,level] of [[1,.22],[2.76,.07]]) drum(t,freq*mult,freq*mult,level,.45);
+}
+const notesAt = (t,freqs,gap,len,level) => freqs.forEach((f,i)=>drum(t+i*gap,f,f,level,len));
+const SOUNDS = {
+  clack:   ["Wooden clack", t=>hit(t,.9,1)],
+  soft:    ["Soft tap", t=>hit(t,.45,.7)],
+  click:   ["Sharp click", t=>hit(t,.8,1.9)],
+  thud:    ["Deep thud", t=>{ hit(t,.8,.6); drum(t,150,60,.6,.2); }],
+  double:  ["Double clack", t=>{ hit(t,.7,1.35); hit(t+.075,1,.95); }],
+  swish:   ["Swish and thud", t=>{ swish(Math.max(ac.currentTime,t-.08)); hit(t+.03,1,.6); drum(t+.03,160,60,.6,.22); }],
+  clatter: ["Clatter", t=>[0,.05,.09,.17].forEach((d,i)=>hit(t+d,.9-i*.15,[1.2,1.7,.9,1.4][i]))],
+  slam:    ["Heavy slam", t=>{ hit(t,1,.45); drum(t,120,40,.9,.4); }],
+  pair:    ["Two placements", t=>{ hit(t,.9,1); hit(t+.2,.8,.85); }],
+  slide:   ["Slide and clack", t=>{ swish(t); hit(t+.13,.9,.9); }],
+  roll:    ["Short drum roll", t=>[0,.07,.14,.21,.28].forEach((d,i)=>drum(t+d,220,110,.25+i*.1,.1))],
+  rise:    ["Rising notes", t=>notesAt(t,[392,523,659],.09,.3,.3)],
+  fanfare: ["Fanfare", t=>{ notesAt(t,[392,523,659],.12,.22,.3); notesAt(t+.36,[784,659,523],0,.9,.2); }],
+  drums:   ["Double drum", t=>{ drum(t,330,150,.55,.16); drum(t+.14,330,150,.7,.22); }],
+  knocks:  ["Three knocks", t=>[0,.11,.22].forEach(d=>hit(t+d,.9,.8))],
+  warning: ["Low warning", t=>notesAt(t,[220,208],.16,.25,.45)],
+  alert:   ["Two-note alert", t=>notesAt(t,[587,784],.12,.22,.35)],
+  bell:    ["Bell", t=>{ bell(t,880); bell(t+.14,1320); }],
+  boom:    ["Drum beats and boom", t=>mateSound(t)],
+  gong:    ["Gong", t=>[[98,.4],[147,.2],[233,.12],[311,.08]].forEach(([f,a])=>drum(t,f*1.01,f,a,3))],
+  dark:    ["Dark chord", t=>notesAt(t,[110,131,165,220],.04,2.4,.22)],
+  victory: ["Victory tune", t=>{ notesAt(t,[523,659,784],.13,.25,.3); notesAt(t+.42,[523,659,784,1047],0,1.6,.16); }]
+};
+/* Chords: all notes together, or rolled when gap > 0. */
+const chord = (name,freqs,gap=0,len=1.1,level=.18) => [name, t=>notesAt(t,freqs,gap,len,level)];
+const changes = (name,first,second,wait,len) => [name, t=>{ notesAt(t,first,0,wait+.2,.16); notesAt(t+wait,second,0,len,.18); }];
+Object.assign(SOUNDS,{
+  major:    chord("Warm major chord",[262,330,392,523]),
+  fifth:    chord("Open fifth chord",[196,294,392],0,1.3),
+  harp:     chord("Harp chord",[262,330,392,523,659],.05,.9,.17),
+  amen:     changes("Soft two-chord close",[349,440,523],[262,330,392,523],.25,1),
+  tense:    chord("Tense chord",[294,349,415,494],0,.9),
+  minor:    chord("Minor stab",[440,523,659],0,.45,.22),
+  sus:      chord("Suspense chord",[294,392,440],0,1.2),
+  twostab:  changes("Double warning chord",[330,392,466],[311,370,440],.2,.6),
+  bright:   chord("Bright major chord",[523,659,784,1047],0,1.4,.15),
+  arpeggio: chord("Rising chord",[262,330,392,523,659,784],.07,1.2,.15),
+  regal:    changes("Royal two chords",[392,494,587],[523,659,784,1047],.28,1.5),
+  shimmer:  chord("Shimmer chord",[659,831,988,1319],.035,1.5,.13)
+});
+
+/* Two clacks in quick succession: gap in seconds, then the pitch of each. */
+const rapid = (name,gap,p1,p2) => [name, t=>{ hit(t,.85,p1); hit(t+gap,1,p2); }];
+Object.assign(SOUNDS,{
+  rapid:      rapid("Rapid double clack",.065,1,1.1),
+  rapidest:   rapid("Very rapid double clack",.038,1.1,1.2),
+  rapidSharp: rapid("Sharp rapid double clack",.05,1.7,1.9),
+  rapidDeep:  rapid("Deep rapid double clack",.06,.65,.6)
+});
+
+/* Low, dark flat chords. */
+Object.assign(SOUNDS,{
+  ebm:    chord("Dark E-flat minor chord",[155.6,185,233.1,311.1],0,2.2,.2),
+  bbm:    chord("Deep B-flat minor chord",[116.5,138.6,174.6,233.1],0,2.4,.22),
+  dim:    chord("Uneasy diminished chord",[138.6,164.8,196,233.1],.03,2.2,.2),
+  doom:   changes("Falling doom chords",[155.6,185,233.1],[146.8,174.6,220],.45,1.9)
+});
+
+/* Different woods: resonances as [Hz, level, fade], plus the size and fade of the tap noise. */
+function woodClack(name,modes,noise,noiseFade){
+  let buf;
+  return [name, t=>{
+    if (!buf){
+      const rate = ac.sampleRate; buf = ac.createBuffer(1,Math.round(rate*.2),rate);
+      const d = buf.getChannelData(0);
+      for (let i=0;i<d.length;i++){
+        const s = i/rate;
+        const v = modes.reduce((sum,[f,a,k]) => sum + a*Math.sin(2*Math.PI*f*s)*Math.exp(-s/k), 0)
+          + (Math.random()*2-1)*noise*Math.exp(-s/noiseFade);
+        d[i] = v*Math.min(1,s/.0005)*.7;
+      }
+    }
+    const src = ac.createBufferSource();
+    src.buffer = buf; src.playbackRate.value = .97+Math.random()*.06;
+    src.connect(out||ac.destination); src.start(t);
+  }];
+}
+Object.assign(SOUNDS,{
+  maple:  woodClack("Bright maple clack",[[620,.4,.012],[1480,.5,.012],[3100,.22,.005]],.45,.0015),
+  walnut: woodClack("Warm walnut clack",[[150,.6,.035],[340,.65,.028],[780,.25,.012]],.25,.002),
+  hollow: woodClack("Hollow board clack",[[240,.55,.06],[395,.5,.05],[910,.2,.02]],.3,.0015),
+  felt:   woodClack("Felted piece clack",[[170,.6,.025],[360,.45,.018]],.18,.005),
+  snap:   woodClack("Crisp tournament clack",[[880,.35,.008],[1750,.45,.007],[2900,.3,.004]],.9,.0012)
+});
+
+/* A longer, airy swoosh that swells and then dies away. */
+function swoosh(t,len){
+  const b = ac.createBuffer(1,Math.round(ac.sampleRate*len),ac.sampleRate), d = b.getChannelData(0);
+  for (let i=0;i<d.length;i++) d[i] = (Math.random()*2-1)*Math.sin(Math.PI*i/d.length)**2;
+  const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  src.buffer = b; f.type = "bandpass"; f.Q.value = 1.1;
+  f.frequency.setValueAtTime(500,t); f.frequency.exponentialRampToValueAtTime(2600,t+len);
+  g.gain.value = .2;
+  src.connect(f).connect(g).connect(out||ac.destination); src.start(t);
+}
+/* Castling: a swoosh, then the chosen ordinary-move sound as the final clack. */
+const CASTLE_WOODS = ["clack","maple","walnut","hollow","felt","snap"];
+for (const w of CASTLE_WOODS)
+  SOUNDS["castle_"+w] = ["Swoosh + "+SOUNDS[w][0].toLowerCase(), t=>{ swoosh(t,.24); SOUNDS[w][1](t+.2); }];
+
+/* [menu id, label, choices (first is the default)] */
+const MENUS = [
+  ["sndMove","Ordinary move",["clack","maple","walnut","hollow","felt","snap","soft","click","thud"]],
+  ["sndCapture","Capture",["swish","double","clatter","slam"]],
+  ["sndCastle","Castling",[...CASTLE_WOODS.map(w=>"castle_"+w),"major","fifth","harp","amen","rapid","rapidest","rapidSharp","rapidDeep","slide","pair"]],
+  ["sndPromote","Promotion",["ebm","bbm","dim","doom","rise"]],
+  ["sndCheck","Check",["tense","minor","sus","twostab","drums"]],
+  ["sndMate","Checkmate",["boom","gong","dark","victory","fanfare"]]
+];
+for (const [id,label,choices] of MENUS){
+  const row = document.createElement("label");
+  row.innerHTML = `<span>${label}</span><select id="${id}">` +
+    choices.map(c=>`<option value="${c}">${SOUNDS[c][0]}</option>`).join("") +
+    `<option value="none">No sound</option></select><button type="button" aria-label="Play ${label} sound">▶</button>`;
+  const vol = document.createElement("div"); vol.className = "vol";
+  vol.innerHTML = `<span>Volume</span><input type="range" id="${id}Vol" min="0" max="200" step="5" value="100" aria-label="${label} volume"><output id="${id}VolOut">100%</output>`;
+  $("sndMenus").append(row,vol);
+  const preview = ()=>{ audio(); if (ac) play(id,ac.currentTime+.1); };
+  vol.querySelector("input").oninput = ()=>outs();
+  vol.querySelector("input").onchange = preview;
+  row.querySelector("select").onchange = preview;
+  row.querySelector("button").onclick = preview;
+}
+/* each type of move has its own volume, 0 to 200% */
+function play(id,t){
+  out = ac.createGain();
+  out.gain.value = $(id+"Vol").value/100;
+  out.connect(ac.destination);
+  SOUNDS[$(id).value]?.[1](t);
+  out = null;
+}
+function knock(delay,m){
+  if (!$("sound").checked || !ac) return;
+  const t = ac.currentTime+delay*.9;
+  /* one sound for the move itself, then check or checkmate on top */
+  const kind = m.promotion ? "sndPromote" : /[kq]/.test(m.flags) ? "sndCastle" : m.captured ? "sndCapture" : "sndMove";
+  play(kind,t);
+  if (m.san.endsWith("#")) play("sndMate",t+.22);
+  else if (m.san.endsWith("+")) play("sndCheck",t+.18);
+}
+
+/* ---------- loading ---------- */
+function niceDate(d){
+  const [y,m,day] = (d||"").split(".");
+  if (!y || y.includes("?")) return "";
+  if (!+m) return y;
+  const month = new Date(2000,+m-1,1).toLocaleString("en-US",{month:"long"});
+  return +day ? `${month} ${+day}, ${y}` : `${month} ${y}`;
+}
+/* fill=true copies the file's names, date and comments into the fields */
+function load(fill){
+  const games = $("pgn").value.trim().split(/\n\s*\n(?=\[Event )/);
+  const chess = new Chess();
+  try{
+    chess.loadPgn(games[0]);
+    if (!chess.history().length) throw new Error("No moves found.");
+  }catch(e){
+    $("msg").textContent = "Could not read that PGN: " + e.message;
+    return false;
+  }
+  stop();
+  const h = chess.getHeaders();
+  history = chess.history({verbose:true});
+  startFen = history[0].before;
+  loadedPgn = $("pgn").value;
+  result = {"1-0":"1–0 · White wins","0-1":"0–1 · Black wins","1/2-1/2":"½–½ · Draw"}[h.Result] || "";
+  if (fill){
+    const real = v => v && v!=="?" ? v : "";
+    $("fWhite").value = real(h.White) + (+h.WhiteElo ? ` (${h.WhiteElo})` : "");
+    $("fBlack").value = real(h.Black) + (+h.BlackElo ? ` (${h.BlackElo})` : "");
+    $("fDate").value = [niceDate(h.Date), real(h.Site)==="Chess.com" ? "" : real(h.Site)].filter(Boolean).join(" · ");
+    $("fTitle").value = real(h.Event);
+    $("fCtx").value = ""; $("fIntro").value = ""; $("fOutro").value = ""; $("fEp").value = ""; epName = "";
+    const comments = new Map(chess.getComments().map(c=>[c.fen,(c.comment||"").replace(/\[%[^\]]*\]/g,"").trim()]));
+    ply = 0;
+    $("fNotes").value = [startFen,...history.map(m=>m.after)]
+      .map((fen,i)=>comments.get(fen) ? `${noteKey(i)}: ${comments.get(fen).replace(/\s+/g," ")}` : null)
+      .filter(Boolean).join("\n");
+  }
+  parseNotes(); moveList();
+  $("seek").max = history.length;
+  $("msg").textContent = `Loaded ${history.length} half-moves.` + (games.length>1 ? " The file has several games, so only the first is shown." : "");
+  jump(0);
+  return true;
+}
+
+/* ---------- player pictures ---------- */
+function showPhotos(){
+  const any = !!(photos.W || photos.B);
+  $("stage").classList.toggle("photos",any);
+  for (const c of ["W","B"]){
+    $("ph"+c).classList.toggle("none",!photos[c]);
+    if (photos[c]) $("ph"+c).querySelector("img").src = photos[c];
+    $("rm"+c).hidden = !photos[c];
+  }
+  update();
+}
+function savePhotos(){
+  try{ localStorage.setItem(KEY+"-photos",JSON.stringify(photos)); $("imgMsg").textContent = ""; }
+  catch{ $("imgMsg").textContent = "This browser couldn't save the picture, so add it again next visit."; }
+}
+async function shrink(file){
+  const img = await createImageBitmap(file);
+  const k = Math.min(1,800/Math.max(img.width,img.height));
+  const c = document.createElement("canvas"); c.width = img.width*k; c.height = img.height*k;
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  return c.toDataURL("image/jpeg",.88);
+}
+for (const c of ["W","B"]){
+  $("img"+c).onchange = async e=>{
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    try{ photos[c] = await shrink(f); savePhotos(); showPhotos(); }
+    catch{ $("imgMsg").textContent = "That file couldn't be read as a picture. Try a JPG or PNG."; }
+  };
+  $("rm"+c).onclick = ()=>{ delete photos[c]; savePhotos(); showPhotos(); };
+}
+/* a new game with a different player drops that player's old picture */
+function loadNew(){
+  const before = [$("fWhite").value,$("fBlack").value];
+  if (!load(true)) return;
+  if ($("fWhite").value!==before[0]) delete photos.W;
+  if ($("fBlack").value!==before[1]) delete photos.B;
+  savePhotos(); showPhotos(); save();
+}
+
+/* ---------- saving your work in this browser ---------- */
+const state = () => ({ply,flipped,epName,loadedPgn,
+  ...Object.fromEntries(CHECKS.map(c=>[c,$(c).checked])),
+  ...Object.fromEntries(FIELDS.map(f=>[f,$(f).value]))});
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify(state())); }catch{} }
+
+/* Put a saved state back on screen. */
+function apply(saved){
+  stop();
+  for (const f of FIELDS) $(f).value = saved[f] ?? $(f).value;
+  for (const [id] of MENUS) if (!$(id).value) $(id).selectedIndex = 0; // a saved choice that no longer exists
+  for (const c of CHECKS) $(c).checked = saved[c]!==false;
+  flipped = !!saved.flipped; epName = saved.epName || "";
+  const draft = saved.pgn;
+  $("pgn").value = saved.loadedPgn || draft;
+  if (load(false)){ jump(saved.ply||0); $("pgn").value = draft; }
+  outs();
+}
+
+/* ---------- episode library ---------- */
+let episodes = {};
+let dbReady;
+function store(mode,run){
+  dbReady ||= new Promise((ok,no)=>{
+    const r = indexedDB.open(KEY,1);
+    r.onupgradeneeded = ()=>r.result.createObjectStore("episodes");
+    r.onsuccess = ()=>ok(r.result); r.onerror = ()=>no(r.error);
+  });
+  return dbReady.then(db=>new Promise((ok,no)=>{
+    const tx = db.transaction("episodes",mode), out = run(tx.objectStore("episodes"));
+    tx.oncomplete = ()=>ok(out.result); tx.onerror = tx.onabort = ()=>no(tx.error);
+  }));
+}
+const say = text => $("epMsg").textContent = text;
+function listEpisodes(){
+  const list = $("epList"); list.innerHTML = "";
+  const names = Object.keys(episodes).sort((a,b)=>episodes[b].saved-episodes[a].saved);
+  if (!names.length) list.innerHTML = '<p class="hint">No saved episodes yet.</p>';
+  for (const name of names){
+    const row = document.createElement("p"); row.className = "bar ep";
+    const label = document.createElement("span"); label.textContent = name;
+    const open = document.createElement("button"); open.textContent = "Open";
+    const del = document.createElement("button"); del.textContent = "Delete";
+    open.onclick = ()=>{
+      const e = episodes[name];
+      photos = {...e.photos}; apply({...e.state,epName:name,ply:0}); $("fEp").value = name;
+      savePhotos(); showPhotos(); save(); say(`Opened “${name}”.`);
+    };
+    del.onclick = async ()=>{
+      if (del.textContent==="Delete"){ del.textContent = "Really delete?"; setTimeout(()=>del.textContent="Delete",3000); return; }
+      try{ await store("readwrite",s=>s.delete(name)); delete episodes[name]; if (epName===name) epName = ""; listEpisodes(); say("Deleted."); }
+      catch{ say("Couldn't delete that episode."); }
+    };
+    row.append(label,open,del); list.appendChild(row);
+  }
+}
+async function saveEpisode(){
+  let name = $("fEp").value.trim() ||
+    [$("fTitle").value, `${$("fWhite").value||"White"} vs ${$("fBlack").value||"Black"}`, $("fDate").value].filter(Boolean).join(" · ");
+  if (name!==epName){ // never overwrite a different episode by accident
+    const wanted = name; for (let n=2; episodes[name]; n++) name = `${wanted} (${n})`;
+  }
+  $("fEp").value = name;
+  const record = {saved:Date.now(), photos:{...photos}, state:{...state(), pgn:loadedPgn, fEp:name, epName:name}};
+  try{
+    await store("readwrite",s=>s.put(record,name));
+    episodes[name] = record; epName = name; listEpisodes(); save(); say(`Saved “${name}”.`);
+  }catch{ say("This browser wouldn't save the episode. Use Copy backup after opening the downloaded file in another browser."); }
+}
+async function loadEpisodes(){
+  try{
+    const keys = await store("readonly",s=>s.getAllKeys()), values = await store("readonly",s=>s.getAll());
+    episodes = Object.fromEntries(keys.map((k,i)=>[k,values[i]]));
+  }catch{ say("Saved episodes aren't available in this browser."); }
+  listEpisodes();
+}
+$("bSaveEp").onclick = saveEpisode;
+$("bCopy").onclick = async ()=>{
+  const text = JSON.stringify(episodes);
+  $("backup").value = text;
+  try{ await navigator.clipboard.writeText(text); say("Backup copied. Paste it into a text file to keep it."); }
+  catch{ $("backup").select(); say("Press Ctrl+C or ⌘C to copy the selected backup."); }
+};
+$("bRestore").onclick = async ()=>{
+  try{
+    const data = JSON.parse($("backup").value), found = Object.entries(data).filter(([,e])=>e?.state?.pgn);
+    if (!found.length) throw 0;
+    let added = 0;
+    for (const [wanted,record] of found){
+      let name = wanted; for (let n=2; episodes[name]; n++) name = `${wanted} (${n})`;
+      await store("readwrite",s=>s.put(record,name)); episodes[name] = record; added++;
+    }
+    listEpisodes(); say(`Restored ${added} episode${added>1?"s":""}.`);
+  }catch{ say("That doesn't look like a backup from this page."); }
+};
+
+/* ---------- drawing arrows on the board ---------- */
+let drawFrom = null;
+const squareAt = e => {
+  const r = $("board").getBoundingClientRect();
+  let x = Math.floor((e.clientX-r.left)/r.width*8), y = Math.floor((e.clientY-r.top)/r.height*8);
+  if (x<0||x>7||y<0||y>7) return null;
+  if (flipped){ x = 7-x; y = 7-y; }
+  return "abcdefgh"[x]+(8-y);
+};
+const canDraw = e => !document.body.classList.contains("present") && (e.button===2 || document.body.classList.contains("drawing"));
+$("board").addEventListener("contextmenu",e=>e.preventDefault());
+$("board").addEventListener("pointerdown",e=>{ if (canDraw(e)){ e.preventDefault(); stop(); drawFrom = squareAt(e); } });
+addEventListener("pointerup",e=>{
+  const to = drawFrom && squareAt(e);
+  if (to) toggleMark(drawFrom,to);
+  drawFrom = null;
+});
+
+/* ---------- layout ---------- */
+function scale(){
+  const present = document.body.classList.contains("present");
+  const w = present ? innerWidth : Math.min(document.documentElement.clientWidth-24,1600);
+  const h = present ? innerHeight : Math.max(innerHeight*.78,200);
+  const k = present ? Math.min(w/1920,h/1080) : Math.min(w/1920, Math.max(h/1080, w<900?w/1920:0));
+  $("viewport").style.width = 1920*k+"px"; $("viewport").style.height = 1080*k+"px";
+  $("stage").style.transform = `scale(${k})`;
+}
+function present(on){
+  document.body.classList.toggle("present",on);
+  document.activeElement?.blur();
+  document.body.classList.toggle("ready", on && !playing);
+  if (on && !playing && ply===0 && $("introOn").checked) setCard("intro");
+  if (!on && !playing) setCard(null);
+  if (on) document.documentElement.requestFullscreen?.().catch(()=>{});
+  else if (document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+  scale();
+}
+
+/* ---------- events ---------- */
+$("bPlay").onclick = toggle;
+$("bGo").onclick = ()=>{ $("bGo").blur(); toggle(); };
+$("bNext").onclick = ()=>{ stop(); setCard(null); audio(); if (ply<history.length) forward(); };
+$("bPrev").onclick = ()=>{ stop(); setCard(null); if (ply>0) backward(); };
+$("bStart").onclick = ()=>{ stop(); jump(0); };
+$("bEnd").onclick = ()=>{ stop(); jump(history.length); };
+$("seek").oninput = e=>{ stop(); jump(+e.target.value); };
+$("bFlip").onclick = ()=>{ flipped = !flipped; buildBoard(); update(); save(); };
+$("bPresent").onclick = ()=>present(true);
+$("viewport").ondblclick = ()=>!document.body.classList.contains("drawing") && present(!document.body.classList.contains("present"));
+$("bLoad").onclick = loadNew;
+$("bDraw").onclick = ()=>{
+  const on = document.body.classList.toggle("drawing");
+  $("bDraw").setAttribute("aria-pressed",on); $("bDraw").classList.toggle("primary",on);
+};
+$("bSeeIntro").onclick = ()=>{ stop(); setCard("intro"); scrollTo({top:0,behavior:"smooth"}); };
+$("bSeeOutro").onclick = ()=>{ stop(); setCard("outro"); scrollTo({top:0,behavior:"smooth"}); };
+$("bHideCard").onclick = ()=>setCard(null);
+$("file").onchange = async e=>{
+  const f = e.target.files[0]; if (!f) return;
+  $("pgn").value = await f.text(); e.target.value = "";
+  loadNew();
+};
+for (const id of ["fTitle","fWhite","fBlack","fDate","fCtx","fNotes"])
+  $(id).oninput = ()=>{ parseNotes(); update(); };
+const outs = ()=>MENUS.forEach(([id])=>$(id+"VolOut").textContent = $(id+"Vol").value+"%") || ["pause","slide","extra","cardSecs"].forEach(id=>$(id+"Out").textContent = (+$(id).value).toFixed(id==="slide"?2:id==="cardSecs"?0:1)+"s");
+for (const id of ["pause","slide","extra","cardSecs"]) $(id).addEventListener("input",outs);
+document.addEventListener("input",save);
+addEventListener("resize",scale);
+document.addEventListener("fullscreenchange",()=>{ if (!document.fullscreenElement) present(false); });
+addEventListener("keydown",e=>{
+  if (e.key==="Escape") return present(false);
+  if (e.target.matches("textarea,input,button")) return;
+  const k = {" ":"bPlay",ArrowRight:"bNext",ArrowLeft:"bPrev",Home:"bStart",End:"bEnd"}[e.key];
+  if (k){ e.preventDefault(); $(k).click(); }
+});
+
+/* ---------- start ---------- */
+function boot(saved){
+  const root = document.documentElement.style;
+  root.setProperty("--wl",WOOD_L); root.setProperty("--wd",WOOD_D);
+  $("frame").style.backgroundImage = WOOD_F;
+  try{ photos = JSON.parse(localStorage.getItem(KEY+"-photos")) || {}; }catch{}
+  if (!saved?.pgn){ try{ saved = JSON.parse(localStorage.getItem(KEY)); }catch{} }
+  if (saved?.pgn){
+    apply(saved);
+  } else {
+    $("pgn").value = SAMPLE; load(true);
+    $("fCtx").value = "Paris, 1858. Paul Morphy, a young American touring Europe, is invited to the opera. In a private box, the Duke of Brunswick and Count Isouard team up against him.\n\nMorphy develops quickly, gives up material, and finishes in just 17 moves.";
+    $("fNotes").value = "10w: Morphy gives up a knight to tear open the path to the Black king.\n16w: The queen sacrifice.\n17w: Checkmate, delivered with Morphy's last rook.";
+    parseNotes(); update();
+  }
+  outs(); showPhotos(); scale(); loadEpisodes();
+}
+window.claude?.hot?.snapshot(state);
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
+</script>
+</body>
+</html>
